@@ -69,7 +69,8 @@ class SubscriptionServiceTest {
             nextPayBillDate);
     var validProvider = new SubscriptionProvider("Netflix", "streaming service", null, null);
 
-    when(providerRepo.findById(providerId)).thenReturn(Optional.of(validProvider));
+    when(providerRepo.findByIdAndDeletedAtIsNull(providerId))
+        .thenReturn(Optional.of(validProvider));
     when(subscriptionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     // Act
@@ -77,7 +78,7 @@ class SubscriptionServiceTest {
 
     // Assert Starts here...
     assertThat(response.providerName()).isEqualTo("Netflix");
-    assertThat(response.category()).isNull();
+    assertThat(response.category()).isEqualTo("streaming service");
     assertThat(response.customerId()).isEqualTo(customerId);
 
     // Assert/verify save results
@@ -88,6 +89,7 @@ class SubscriptionServiceTest {
     assertThat(saved.getCustomerId()).isEqualTo(customerId);
     assertThat(saved.getProviderId()).isEqualTo(providerId);
     assertThat(saved.getCustomName()).isNull();
+    assertThat(saved.getCategory()).isEqualTo("streaming service");
     assertThat(saved.getAccountIdentifier()).isEqualTo(accountIdentifier);
     assertThat(saved.getAmount()).isEqualTo(amount);
     assertThat(saved.getCurrency()).isEqualTo(currency);
@@ -96,7 +98,7 @@ class SubscriptionServiceTest {
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
 
     // then, that several service calls occurred
-    verify(providerRepo, times(1)).findById(providerId);
+    verify(providerRepo, times(1)).findByIdAndDeletedAtIsNull(providerId);
     verify(auditLogSvc, times(1))
         .recordEvent(
             ActorType.CUSTOMER,
@@ -935,7 +937,7 @@ class SubscriptionServiceTest {
             null,
             nextPayBillDate);
 
-    when(providerRepo.findById(providerId)).thenReturn(Optional.empty());
+    when(providerRepo.findByIdAndDeletedAtIsNull(providerId)).thenReturn(Optional.empty());
 
     // Act & Assert
     assertThatThrownBy(() -> subscriptionSvc.create(customerId, invalidRequest, ipAddress))

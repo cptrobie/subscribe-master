@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -193,6 +194,7 @@ class SubscriptionApiIT {
     var row = subscriptionRepo.findById(created.id()).orElseThrow();
     assertThat(row.getCustomerId()).isEqualTo(customer.id());
     assertThat(row.getProviderId()).isEqualTo(netflixId);
+    assertThat(row.getCategory()).isEqualTo("streaming_video");
     assertThat(row.getCurrency()).isEqualTo(Currency.GBP);
     assertThat(row.getAmount()).isEqualByComparingTo("12.99");
     assertThat(row.getBillingFrequency()).isEqualTo(BillingFrequency.ANNUAL);
@@ -234,6 +236,103 @@ class SubscriptionApiIT {
     var row = subscriptionRepo.findById(created.id()).orElseThrow();
     assertThat(row.getBillingFrequency()).isEqualTo(BillingFrequency.CUSTOM);
     assertThat(row.getBillingIntervalDays()).isEqualTo(14);
+  }
+
+  @Test
+  void createCopiesProviderCategory_laterCategoryChangeDoesNotAffectIt() {
+    var provider =
+        new SubscriptionProvider("it-category-" + UUID.randomUUID(), "music", null, null);
+    var savedProvider = providerRepo.save(provider);
+
+    var customer = registerAndLogin();
+
+    var request =
+        new SubscriptionRequest(
+            savedProvider.getId(),
+            null,
+            "account-99",
+            null,
+            Currency.GBP,
+            new BigDecimal("120.00"),
+            BillingFrequency.ANNUAL,
+            null,
+            LocalDate.now().plusDays(1));
+
+    var created = create(customer, request);
+
+    assertThat(created.category()).isEqualTo("music");
+
+    savedProvider.setCategory("video");
+    providerRepo.save(savedProvider);
+
+    var row = subscriptionRepo.findByIdAndCustomerId(created.id(), customer.id).orElseThrow();
+
+    var response =
+        call(HttpMethod.GET, BASE + "/" + created.id(), customer, null, SubscriptionResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody().category()).isEqualTo("music");
+    assertThat(row.getCategory()).isEqualTo("music");
+  }
+
+  @Test
+  void existingSubscription_stillReadableAfterItsProviderIsDeactivated() {
+    var provider =
+        new SubscriptionProvider("it-deactivated-" + UUID.randomUUID(), "music", null, null);
+
+    var savedProvider = providerRepo.save(provider);
+
+    var customer = registerAndLogin();
+
+    var request =
+        new SubscriptionRequest(
+            savedProvider.getId(),
+            null,
+            "account-99",
+            null,
+            Currency.GBP,
+            new BigDecimal("120.00"),
+            BillingFrequency.ANNUAL,
+            null,
+            LocalDate.now().plusDays(1));
+
+    var created = create(customer, request);
+
+    savedProvider.setDeletedAt(Instant.now());
+    providerRepo.save(savedProvider);
+
+    assertThat(providerRepo.findByIdAndDeletedAtIsNull(savedProvider.getId())).isEmpty();
+
+    var response =
+        call(HttpMethod.GET, BASE + "/" + created.id(), customer, null, SubscriptionResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody().providerName()).isEqualTo(savedProvider.getName());
+  }
+
+  @Test
+  void createWithDeactivatedProvider_returns404AndPersistsNothing() {
+    var provider = new SubscriptionProvider("deactivatedProvider", "music", null, null);
+    provider.setDeletedAt(Instant.now());
+    var deactivatedProvider = providerRepo.save(provider);
+    var customer = registerAndLogin();
+    var request =
+        new SubscriptionRequest(
+            deactivatedProvider.getId(),
+            null,
+            null,
+            null,
+            Currency.EUR,
+            new BigDecimal("4.50"),
+            BillingFrequency.MONTHLY,
+            null,
+            LocalDate.now().plusDays(1));
+
+    var response = call(HttpMethod.POST, BASE, customer, request, ApiError.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.NOT_FOUND.name());
+    assertThat(subscriptionRepo.findByCustomerId(customer.id())).isEmpty();
   }
 
   @Test

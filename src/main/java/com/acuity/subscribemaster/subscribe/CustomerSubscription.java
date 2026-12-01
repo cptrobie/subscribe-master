@@ -19,6 +19,11 @@ import org.hibernate.type.SqlTypes;
  * provider_id} (the {@link SubscriptionProvider} catalog) or by {@code custom_name}
  * (ARCHITECTURE.md &sect;3.2).
  *
+ * <p>{@code category} is a snapshot of the provider's category, copied once when the subscription
+ * is created (FR-35). It has no setter, so a later change to the provider's category doesn't change
+ * existing subscriptions, and it is {@code null} for a custom subscription, which has no provider
+ * to copy from (ARCHITECTURE.md &sect;3.3).
+ *
  * <p>Status changes go through {@link #pause()}, {@link #resume(LocalDate)} and {@link
  * #cancel(Instant, CancellationReason)} rather than a status setter, enforcing FR-09's transitions
  * (see {@code design-docs/subscription_status_transitions.md}): only {@code ACTIVE} can pause, only
@@ -112,9 +117,40 @@ public class CustomerSubscription {
       LocalDate nextPaymentDate,
       SubscriptionStatus status,
       Instant startedAt) {
+    this(
+        customerId,
+        providerId,
+        customName,
+        null,
+        accountIdentifier,
+        paymentMethodId,
+        currency,
+        amount,
+        billingFrequency,
+        billingIntervalDays,
+        nextPaymentDate,
+        status,
+        startedAt);
+  }
+
+  public CustomerSubscription(
+      UUID customerId,
+      UUID providerId,
+      String customName,
+      String category,
+      String accountIdentifier,
+      UUID paymentMethodId,
+      Currency currency,
+      BigDecimal amount,
+      BillingFrequency billingFrequency,
+      Integer billingIntervalDays,
+      LocalDate nextPaymentDate,
+      SubscriptionStatus status,
+      Instant startedAt) {
     this.customerId = customerId;
     this.providerId = providerId;
     this.customName = customName;
+    this.category = category;
     this.accountIdentifier = accountIdentifier;
     this.paymentMethodId = paymentMethodId;
     this.currency = currency;

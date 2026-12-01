@@ -47,28 +47,47 @@ public class SubscriptionService {
   /**
    * Persists a new subscription for the given customer.
    *
-   * <p>When {@code request.providerId()} is present, the referenced {@link SubscriptionProvider} is
-   * looked up to resolve its display name for the response; if no provider matches, an {@link
-   * EntityNotFoundException} is thrown. When {@code providerId} is absent, the subscription relies
-   * solely on {@code customName} (validated as required in that case by {@link
-   * SubscriptionRequest}), and no provider lookup is performed.
+   * <p><b>Catalog subscription</b> ({@code request.providerId()} present): the provider must be
+   * active. A deactivated provider is treated exactly like one that doesn't exist, so a stale page
+   * or a direct API call can't subscribe to a provider staff have withdrawn (FR-35). The provider's
+   * {@code category} is copied onto the subscription as a one-time snapshot: changing the
+   * provider's category later doesn't change this subscription ({@code ARCHITECTURE.md} &sect;3.3).
+   * Its name is used for the response.
+   *
+   * <p><b>Custom subscription</b> ({@code providerId} absent): the subscription relies solely on
+   * {@code customName} (validated as required in that case by {@link SubscriptionRequest}), no
+   * provider lookup is performed, and {@code category} and the response's provider name are {@code
+   * null}.
+   *
+   * <p>Only creation checks that the provider is active. The other methods work on subscriptions
+   * that already exist and resolve the provider's name even after it has been deactivated.
    *
    * @param customerId the authenticated customer's ID, derived from the JWT — never client-supplied
    * @param request the validated subscription creation request
+   * @param ipAddress the caller's IP address, recorded on the {@code SUBSCRIPTION_CREATED} audit
+   *     row
    * @return the created subscription as a response DTO
-   * @throws EntityNotFoundException if {@code request.providerId()} is present but does not match a
-   *     known provider
+   * @throws EntityNotFoundException if {@code request.providerId()} is present but doesn't match an
+   *     active provider, whether it never existed or has been deactivated
    */
   @Transactional
   public SubscriptionResponse create(
       UUID customerId, SubscriptionRequest request, String ipAddress) {
-    var providerName = resolveProviderName(request.providerId());
 
+    SubscriptionProvider provider = null;
+    if (request.providerId() != null) {
+      provider =
+          providerRepo
+              .findByIdAndDeletedAtIsNull(request.providerId())
+              .orElseThrow(
+                  () -> new EntityNotFoundException("Provider not found: " + request.providerId()));
+    }
     var subscription =
         new CustomerSubscription(
             customerId,
             request.providerId(),
             request.customName(),
+            provider != null ? provider.getCategory() : null,
             request.accountIdentifier(),
             request.paymentMethodId(),
             request.currency(),
@@ -90,7 +109,7 @@ public class SubscriptionService {
         saved.getId(),
         ipAddress);
 
-    return toResponse(saved, providerName);
+    return toResponse(saved, provider != null ? provider.getName() : null);
   }
 
   @Transactional
