@@ -15,9 +15,10 @@ set -euo pipefail
 #   Wave 8:   FR-51 (its retention job needs ShedLock, FR-21)
 #   Wave 9:   FR-54 (reuses FR-24-FR-26's statistics)
 #
-# STATUS: not yet run. Re-running WILL create duplicate issues; after
-# running, mark it ALREADY RUN with the date and issue numbers, as the
-# other one_time scripts do.
+# STATUS: ⚠️ ALREADY RUN — 2026-12-03. Re-running WILL create duplicate
+# issues. Created:
+#   #167 NFR-49   #168 FR-50   #169 NFR-50   #170 NFR-51
+#   #171 FR-52    #172 FR-53   #173 FR-51    #174 FR-54
 #
 # Usage (from inside the cloned repo, gh authenticated):
 #   bash scripts/one_time/fr-50_ai_assistant_add.sh
