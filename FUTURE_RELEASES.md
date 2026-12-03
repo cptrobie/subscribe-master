@@ -207,11 +207,18 @@ These are rough notes, not requirements: no IDs, no sizes, no waves.
   - The project is API-only. Several docs already note what a UI would need,
     e.g. a confirmation step before cancelling a subscription
     (`subscription_status_transitions.md`).
-- **AI assistant for customers** — **(you + suggested, 2026-11-17)**
+- ~~**AI assistant for customers**~~ — **(you + suggested, 2026-11-17)** —
+  **picked up 2026-12-03** as `FR-50`–`FR-54` and `NFR-49`–`NFR-51` (Wave 5.8,
+  plus `FR-51` in Wave 8 and `FR-54` in Wave 9). See
+  `design-docs/ai_assistant.md`. The notes below are kept as the history of
+  *why*. App help, opt-in subscription and spending tools, guardrails and
+  evals are now in scope. The items under "AI assistant: not yet picked up"
+  below are not.
   - **No current requirement needs AI.** Everything the app does today is
     deterministic, so this is an optional extra, not a gap.
   - **Prerequisite:** the UI item above. The assistant is a chat component in
-    that UI.
+    that UI. *(Not a prerequisite after all: the backend is built and tested
+    through the API, as everything else here is.)*
   - **Shape:** the UI calls an endpoint on our backend (e.g.
     `POST /api/assistant`), and only the backend calls the AI provider. This
     keeps the provider key off the client, applies `FR-06` security and
@@ -258,6 +265,51 @@ These are rough notes, not requirements: no IDs, no sizes, no waves.
     - *Testing.* Responses vary between runs, so test the tools and how
       results are scoped exactly. Test the model's wording loosely, or with a
       stubbed provider in integration tests.
+- **AI assistant: not yet picked up** — **(you + suggested, 2026-12-03)**
+  - *Chat widget in the UI.* Needs the UI item above; ready-made React chat
+    components cover most of it, against `FR-50`'s streaming endpoint.
+  - *Categorizing subscriptions* from free-text names or bank-statement
+    descriptors. Needs a source of descriptors, which the app doesn't have.
+  - *Spotting savings* (unused, overlapping or duplicate subscriptions, price
+    rises). Plain heuristics first; the assistant would only explain them.
+  - *Actions with confirmation,* such as "pause Netflix". The assistant would
+    only prepare the request, and the customer would confirm it through the
+    normal endpoint. This deliberately breaks today's "no write tools" rule, so
+    it needs its own design.
+  - *A staff-facing assistant,* for example over audit logs. It needs its own
+    permission and data rules. Staff reading customers' conversations stays
+    out of scope.
+  - *Retrieval (RAG)* over help content with pgvector, once the help content
+    outgrows the system prompt.
+- **AI assistant: model upkeep, updates and extension (intent)** — **(you,
+  2026-12-03)**
+  - **Intent:** the model behind the assistant is expected to be updated,
+    extended and maintained for as long as the assistant exists, not chosen
+    once. `NFR-49` (provider-agnostic) and `NFR-51` (evals) exist so this is
+    routine rather than risky.
+  - **Choosing a hosted provider** (still open). Use the criteria in
+    `ai_assistant.md` §3. AWS Bedrock is a candidate once the AWS hosting
+    (`NFR-21`) is in place: IAM instead of an API key, data stays in the
+    account, one bill. Deliberately not adopted for now.
+  - **Updating the model** (new versions, or switching provider): change the
+    configuration, run the eval suite (`-Passistant-evals`), and compare pass
+    rate, latency, tokens per reply and cost against the last recorded
+    baseline before switching. Record the result on a new issue.
+  - **Provider deprecations:** providers retire model versions on a schedule.
+    Pin an explicit model version in config, never an "always latest" alias,
+    and check the provider's deprecation notices as part of routine upkeep.
+  - **Prompt and help-content changes** are versioned in the repository and
+    treated like code changes: each one re-runs the evals, and the pass rate is
+    recorded.
+  - **Extending:** each new tool follows the backlog's "New AI assistant tool"
+    checklist and adds eval cases. The ideas under "not yet picked up" above
+    are the likely next extensions.
+  - **Cost review:** compare `assistant_usage` token totals against the
+    provider's spending limit regularly, and revisit the `NFR-50` budgets if
+    real usage patterns differ from the defaults.
+  - **Possible later work:** a small recurring requirement (for example a
+    quarterly "assistant model review") if this turns out to need regular
+    attention rather than happening as needed.
 - **Customer data export and account deletion** — **(suggested)**
   - Let a customer download their data and close their account, with
     financial records kept as the law requires (`payment_history` is

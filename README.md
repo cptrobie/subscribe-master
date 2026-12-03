@@ -49,7 +49,7 @@ This project started from a take-home assignment brief and has since grown into 
           -locations=filesystem:src/main/resources/db/migration \
           migrate
    ```
-   This applies every migration in `src/main/resources/db/migration/` in order (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V11`, then the repeatable `R__seed_subscription_provider_catalog`) and seeds the roles/permissions and subscription provider catalog.
+   This applies every migration in `src/main/resources/db/migration/` in order (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V13`, then the repeatable `R__seed_subscription_provider_catalog`) and seeds the roles/permissions and subscription provider catalog.
 4. **Inspect the result** in pgAdmin 4, or `psql`, to confirm the schema and seed data landed as expected.
 5. **Seed Vault with the database credentials** the app will read at startup. Either method works — the CLI, if installed:
 
@@ -149,7 +149,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 │   └── support/                               # Shared helpers: JWT issuing, PEM keys, tokens, email masking, branding, common exceptions
 ├── src/main/resources/
 │   ├── application*.yaml                      # Base config plus dev and prod profiles
-│   ├── db/migration/                          # Flyway schema + seed migrations, V1–V11 + repeatable catalog seed (source of truth for the DB)
+│   ├── db/migration/                          # Flyway schema + seed migrations, V1–V13 + repeatable catalog seed (source of truth for the DB)
 │   └── local-dev-keys/                        # Locally-generated JWT signing key pair -- gitignored, see "Getting started" step 5
 ├── src/test/java/com/acuity/subscribemaster/  # Unit and integration tests (Testcontainers), mirroring the main packages
 ├── src/test/resources/test-jwt-keys/          # Dedicated test-only JWT key pair -- committed (disposable fixture, never a real credential)
@@ -159,6 +159,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 │   └── time_tracking/                         # Per-issue time totals vs. estimate, and a whole-project time report
 ├── design-docs/                               # Design docs ahead of formal requirements (sequence/flow diagrams, key decisions)
 │   ├── actuator_observability.md
+│   ├── ai_assistant.md
 │   ├── contact_preferences_and_sms.md
 │   ├── login_2fa_sequence.md
 │   ├── password_change_and_reset.md
@@ -202,6 +203,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 | `design-docs/actuator_observability.md` | Actuator baseline, health model, metrics contract and observability wave placement — `NFR-36`–`NFR-42` |
 | `design-docs/resend_verification_sequence.md` | Sequence and flow diagrams, and the 9 settled decisions, for resending the verification email — `FR-40` |
 | `design-docs/password_change_and_reset.md` | Customer password change and reset by email, and staff-assisted reset of a customer's password (send link only) — `FR-47`–`FR-49` |
+| `design-docs/ai_assistant.md` | Proposed: provider-agnostic AI chat assistant for customers (app help, opt-in read-only tools over their own data, guardrails, evals, conversation history) — `FR-50`–`FR-54`, `NFR-49`–`NFR-51` |
 
 
 ---
@@ -217,6 +219,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 | Flyway | Database migrations |
 | HashiCorp Vault | Secrets management, all environments including local dev |
 | Stripe | Payment processing (planned, Wave 6) |
+| Spring AI | Provider-agnostic access to AI models for the customer assistant (planned, Wave 5.8); a deterministic stub in dev and tests, no hosted provider committed yet |
 | Docker / Compose | Local infrastructure |
 
 (Additional libraries — MapStruct, Resilience4j, Apache POI — get added as the relevant features are built; see `IMPLEMENTATION_BACKLOG.md` for when.)

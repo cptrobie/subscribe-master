@@ -119,6 +119,14 @@ Most issues involve one or more of these categories. Pick whichever apply and pa
 - [ ] Resilience/fallback considered (Circuit Breaker pattern) if this is a live call in the request path, following the `FR-16` precedent
 - [ ] Errors from the external service are translated, not leaked as raw stack traces to the client (NFR-02)
 
+**New AI assistant tool (`FR-53`, `FR-54` and any later tool):**
+- [ ] Read-only: calls an existing service through the owning module's published API and writes nothing (`FR-53`)
+- [ ] The customer id comes from the security context, never from a tool argument the model fills in (`FR-04`, `NFR-50`)
+- [ ] Returns a minimized DTO: no ids, emails, phone numbers, payment methods or Stripe references; lists capped (`NFR-50`)
+- [ ] Every figure is computed by our code (conversions, totals); the model only words it
+- [ ] Registered only when the customer's data-sharing opt-in is on (`FR-52`)
+- [ ] At least one eval case added under `src/test/resources/assistant/evals/`, and the tool added to the `tool` tag's fixed set (`NFR-51`)
+
 **New test:**
 - [ ] Follows the `SubscribeMasterApplicationIT` Testcontainers pattern if it needs a real Postgres/Vault, rather than a hand-rolled setup
 - [ ] Named `*Test`/`*Tests` for unit tests (runs via Surefire) or `*IT` for integration tests (runs via Failsafe) — this suffix is mechanically load-bearing, not just a style choice
@@ -183,11 +191,12 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 |---|---|---|---|---|
 | 1 (complete) | 92 | | 6 | 72 |
 | 2 | 60 | | 7 | 60 |
-| 4 | 40 | | 8 | 64 |
-| 4.5 | 72 | | 9 | 64 |
+| 4 | 40 | | 8 | 76 |
+| 4.5 | 72 | | 9 | 76 |
 | 5 | 56 | | 10 | 64 |
 | 5.5 | 76 | | 11 | 36 |
 | 5.7 | 68 | | | |
+| 5.8 | 76 | | | |
 
 A wave under 60h is fine when there's a reason:
 - **Wave 4:** it's the last stop before 4.5, so padding it only delays the modulith wave.
@@ -196,6 +205,8 @@ A wave under 60h is fine when there's a reason:
 Wave 4's figure includes `NFR-35` (S) and `NFR-47` (S). On 2026-11-12: `NFR-46` (S) was added to Wave 2 and `NFR-48` (M) to Wave 6 directly after `NFR-21` (taking it to 72h, above the 70h target but under the 80h cap), `FR-21` moved from Wave 8 to Wave 7 ahead of `FR-29`'s schedulers, and Wave 5.7 was inserted for staff administration (`FR-45`, `FR-46`), taking `FR-05` from Wave 2 and `FR-41` from Wave 7. That leaves Wave 2 at 60h, Wave 6 at 72h, Wave 7 at 60h, Wave 8 at 52h and Wave 5.7 at 52h. Wave 4.5's includes `NFR-45` (S), added 2026-11-07, which takes it to 72h: above the 70h target but under the 80h cap. The full reasoning for each move is in `design-docs/actuator_observability.md` ("Wave placement") and `design-docs/contact_preferences_and_sms.md` ("Scheduling"). `scripts/one_time/wave_rebalance_2026-10-23.sh` relabels the moved issues.
 
 On 2026-11-17 the customer password requirements were added: `FR-47` (S) and `FR-48` (M) take Wave 5.7 from 52h to 68h, and `FR-49` (M) takes Wave 8 from 52h to 64h. Both waves had been under 60h with a recorded reason; now neither is. See `design-docs/password_change_and_reset.md` ("Scheduling").
+
+On 2026-12-03 the AI assistant set was added (`FR-50`–`FR-54`, `NFR-49`–`NFR-51`, about 100h). Wave 5.8 was inserted for the foundation (76h: above the 70h target, under the 80h cap). `FR-51` (M) takes Wave 8 from 64h to 76h, and `FR-54` (M) takes Wave 9 from 64h to 76h; each depends on something only those waves provide (ShedLock's first use in Wave 7, and Wave 9's statistics). The table above shows the figures after this change. See `design-docs/ai_assistant.md` ("Scheduling").
 
 ## Wave status markers
 
@@ -382,6 +393,25 @@ To bring it into the 60–70h range, two items moved in: `FR-05` from Wave 2 (cu
 - `[FR-47] Customer changes their own password while logged in` — **[S]** — depends on `FR-05`. Requires the current password; revokes refresh tokens. **Not sourced from `task.pdf`.** See `password_change_and_reset.md`.
 - `[FR-48] Customer forgot/reset password by email` — **[M]** — depends on `FR-05` and `FR-30`; uses `customer_password_reset_tokens` (`V1`). Completing a reset clears any lockout and verifies an unverified email. **Not sourced from `task.pdf`.** See `password_change_and_reset.md`.
 
+## Wave 5.8 — AI assistant foundation
+
+*(Inserted 2026-12-03. Needs a `wave-5.8` label and a new `domain:assistant` label; both are created by `scripts/one_time/fr-50_ai_assistant_add.sh`.)*
+
+**Rationale:** a customer-facing AI chat assistant, built provider-agnostic from the start (no hosted provider, AWS Bedrock included, is committed to yet). Placed here because:
+- it comes **after Wave 4.5**, so the new `assistant` module is built inside enforced module boundaries from its first line;
+- it comes **after Wave 5**, whose currency conversion `FR-53`'s monthly cost estimate uses;
+- it comes **before Wave 6's first cloud deployment** (`NFR-21`), so the deployed assistant already has its guardrails and kill switch;
+- it needs nothing from payments.
+
+The remaining assistant items depend on later waves: `FR-51` (conversation history) needs ShedLock for its retention job and sits in Wave 8; `FR-54` (spending-history tools) reuses Wave 9's statistics. Order: `NFR-49` → `FR-50` → `NFR-50` → `NFR-51` → `FR-52` → `FR-53`. About 76h: above the 70h target, under the 80h cap; keeping the opt-in and the first tools together lets the data-sharing rules be designed once. See `design-docs/ai_assistant.md`.
+
+- `[NFR-49] Provider-agnostic AI model access (Spring AI abstraction, config-selected provider, stub for tests)` — **[M]** — no dependencies; **first**, so nothing is ever written against one provider's API. Default `dev`/test provider is a deterministic stub; Ollama is an optional local model; a hosted provider is chosen later by recorded criteria. **Not sourced from `task.pdf`.**
+- `[FR-50] Customer AI assistant for app help (streamed chat endpoint)` — **[L]** — depends on `NFR-49`. `POST /api/v1/assistant/chat`, server-sent events, client-held history until `FR-51`; exempt from `NFR-24`. **Not sourced from `task.pdf`.**
+- `[NFR-50] AI assistant guardrails (kill switch, rate limit, token budget, limits, timeout, data-minimization rules)` — **[M]** — depends on `FR-50`; adds `assistant_usage`. **Not sourced from `task.pdf`.**
+- `[NFR-51] AI assistant evaluation suite and metrics` — **[M]** — depends on `FR-50`; evals run on demand (`-Passistant-evals`), never in `verify`; metrics exposed once `NFR-39` lands (Wave 10). **Not sourced from `task.pdf`.**
+- `[FR-52] Customer opt-in for sharing their data with the assistant (off by default)` — **[S]** — depends on `FR-50`; adds `assistant_customer_settings`; audited. **Not sourced from `task.pdf`.**
+- `[FR-53] Read-only assistant tools over the customer's subscriptions` — **[M]** — depends on `FR-50`, `FR-52` and Wave 5's conversion. Caller-scoped, minimized, read-only. **Not sourced from `task.pdf`.**
+
 ## Wave 6 — Payments core
 
 **Rationale:** depends on Wave 3 (subscriptions must exist to attach payments to) and Wave 5 (currency conversion needed to populate `base_currency_amount`). `NFR-48` moved here from Wave 7 on 2026-11-12 to follow `NFR-21` directly. About 72h: above the 70h target but under the 80h cap. Nothing could move out to Wave 7 instead: `FR-12` and `NFR-03` are the payment flow Wave 7 builds on, and `NFR-48` needs `NFR-21`.
@@ -404,7 +434,7 @@ To bring it into the 60–70h range, two items moved in: `FR-05` from Wave 2 (cu
 
 **Rationale:** depends on Wave 3 (needs `next_payment_date` to check against) and benefits from Wave 6 existing (a real payment flow to warn about).
 
-**Contact-preference set, last piece (`FR-39`).** `FR-36`–`FR-38` are built in Wave 5.5 (`FR-37`/`FR-38` moved there from this wave in the 2026-10-23 rebalance, which also moved `NFR-44`/`FR-44` to Wave 9 instead of here). `FR-21` (ShedLock) moved to Wave 7 on 2026-11-12, ahead of `FR-29`'s schedulers, so it's already in place here. Order within this wave: `FR-18` → `FR-32` → `FR-20` (abstraction, wrapping `FR-37`'s `SmsSender`) → `FR-39` (text 2FA, amending `FR-33`) → `FR-19` routing by `preferred_contact_method`; `FR-49` can go anywhere. About 64h, including the +8h from `FR-20` growing S → M and `FR-49` (M), added 2026-11-17.
+**Contact-preference set, last piece (`FR-39`).** `FR-36`–`FR-38` are built in Wave 5.5 (`FR-37`/`FR-38` moved there from this wave in the 2026-10-23 rebalance, which also moved `NFR-44`/`FR-44` to Wave 9 instead of here). `FR-21` (ShedLock) moved to Wave 7 on 2026-11-12, ahead of `FR-29`'s schedulers, so it's already in place here. Order within this wave: `FR-18` → `FR-32` → `FR-20` (abstraction, wrapping `FR-37`'s `SmsSender`) → `FR-39` (text 2FA, amending `FR-33`) → `FR-19` routing by `preferred_contact_method`; `FR-49` can go anywhere. About 64h, including the +8h from `FR-20` growing S → M and `FR-49` (M), added 2026-11-17. **`FR-51` (M), added 2026-12-03,** takes it to about 76h; it can go anywhere in the wave, since `FR-21` is already in place from Wave 7.
 
 - `[FR-18] Daily scheduled payment-due check` — **[S]**
 - `[FR-19] Payment-due warning notification (log/email/text)` — **[M]** — delivered on the customer's preferred contact method (`FR-36`); `notification_log.channel`'s CHECK must add `'sms'`
@@ -412,6 +442,7 @@ To bring it into the 60–70h range, two items moved in: `FR-05` from Wave 2 (cu
 - `[FR-39] 2FA code delivered on the preferred contact channel (email/text, email fallback on Twilio failure)` — **[M]** — amends `FR-33`; depends on `FR-33` and `FR-38`. **Not sourced from `task.pdf`.** See `contact_preferences_and_sms.md`.
 - `[FR-32] Unverified account cleanup (24h expiry) + expired refresh-token cleanup (customer_refresh_tokens.expires_at)` — **[M]** — retargeted from customer_sessions during the JWT pivot; customer_refresh_tokens is now the stateful, DB-backed table with the same unbounded-growth problem
 - `[FR-49] Staff-assisted password reset for a customer (locked or not)` — **[M]** — depends on `FR-48` (Wave 5.7) and `FR-06` (Wave 2). Gated by the existing `edit_customers`; staff only send `FR-48`'s reset link to the customer's profile email. Placed here by size (Wave 5.7 would reach 80h, Wave 7 72h); added 2026-11-17. **Not sourced from `task.pdf`.** See `password_change_and_reset.md`.
+- `[FR-51] Assistant conversation history (list, read, delete; automatic retention)` — **[M]** — depends on `FR-50` (Wave 5.8) and `FR-21` (Wave 7), whose ShedLock protects the daily retention job. Adds `assistant_conversations`/`assistant_messages` and the `assistant_retention` system actor. Added 2026-12-03. **Not sourced from `task.pdf`.** See `ai_assistant.md`.
 
 ## Wave 9 — Reporting, statistics & log retention
 
@@ -424,6 +455,7 @@ To bring it into the 60–70h range, two items moved in: `FR-05` from Wave 2 (cu
 - `[FR-26] Monthly cost trend (6/12 months, JSON)` — **[M]**
 - `[NFR-44] Log archive and retention job (app_logs, audit_logs)` — **[L]** — depends on `NFR-41` (Wave 2), `NFR-43` (Wave 5) and `FR-21` (Wave 7); amends `NFR-17`. See `actuator_observability.md`.
 - `[FR-44] Staff audit-log archive settings (bounded by config floors)` — **[S]** — depends on `FR-06`, `NFR-41` and `NFR-44`; `manage_audit_log_settings` is `admin`-only.
+- `[FR-54] Read-only assistant tools over the customer's spending history` — **[M]** — depends on `FR-53` (Wave 5.8) and `FR-24`–`FR-26` (this wave), whose statistics services it reuses; same rules as `FR-53`. Added 2026-12-03, taking this wave from about 64h to 76h. **Not sourced from `task.pdf`.** See `ai_assistant.md`.
 
 ## Wave 10 — Observability & audit
 
