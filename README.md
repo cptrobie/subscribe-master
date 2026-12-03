@@ -159,6 +159,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 │   └── time_tracking/                         # Per-issue time totals vs. estimate, and a whole-project time report
 ├── design-docs/                               # Design docs ahead of formal requirements (sequence/flow diagrams, key decisions)
 │   ├── actuator_observability.md
+│   ├── ai_assistant.md
 │   ├── contact_preferences_and_sms.md
 │   ├── login_2fa_sequence.md
 │   ├── password_change_and_reset.md
@@ -202,6 +203,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 | `design-docs/actuator_observability.md` | Actuator baseline, health model, metrics contract and observability wave placement — `NFR-36`–`NFR-42` |
 | `design-docs/resend_verification_sequence.md` | Sequence and flow diagrams, and the 9 settled decisions, for resending the verification email — `FR-40` |
 | `design-docs/password_change_and_reset.md` | Customer password change and reset by email, and staff-assisted reset of a customer's password (send link only) — `FR-47`–`FR-49` |
+| `design-docs/ai_assistant.md` | Proposed: provider-agnostic AI chat assistant for customers (app help, opt-in read-only tools over their own data, guardrails, evals, conversation history) — `FR-50`–`FR-54`, `NFR-49`–`NFR-51` |
 
 
 ---
@@ -217,6 +219,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 | Flyway | Database migrations |
 | HashiCorp Vault | Secrets management, all environments including local dev |
 | Stripe | Payment processing (planned, Wave 6) |
+| Spring AI | Provider-agnostic access to AI models for the customer assistant (planned, Wave 5.8); a deterministic stub in dev and tests, no hosted provider committed yet |
 | Docker / Compose | Local infrastructure |
 
 (Additional libraries — MapStruct, Resilience4j, Apache POI — get added as the relevant features are built; see `IMPLEMENTATION_BACKLOG.md` for when.)

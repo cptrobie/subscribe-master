@@ -31,6 +31,9 @@ set -euo pipefail
 #                         business domains
 #   domain:dev/techops    Building, running, deploying and monitoring the
 #                         application, plus the project's own tooling
+#   domain:assistant      The AI chat assistant for customers (added
+#                         2026-12-03 with FR-50; its issues are labelled
+#                         at creation by fr-50_ai_assistant_add.sh)
 #
 # Safe to re-run:
 #   - gh label create --force only (re)sets colour and description.

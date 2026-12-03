@@ -244,6 +244,8 @@ Application secrets — database credentials, SMTP credentials, the Stripe API k
 
 **SMTP credentials (`FR-30`) are a prod-only secret.** Local dev sends through Mailpit (`compose.yaml`), which needs no authentication, so nothing is seeded for it locally. In prod, `spring.mail.username` and `spring.mail.password` live in Vault at `secret/subscribe-master`, alongside the datasource credentials; the non-secret mail settings (`MAIL_HOST`, `MAIL_FROM_ADDRESS`, `VERIFICATION_LINK_BASE_URL`) are environment variables in `application-prod.yaml` with no fallback default, so a missing one fails startup rather than sending mail from, or links to, the wrong place.
 
+**AI model provider keys (`NFR-49`, planned Wave 5.8)** follow the same rule. Local development and every test use a deterministic stub model (or an optional local Ollama model), so no key is needed there. A hosted provider's key, once one is chosen, lives in Vault under that provider's Spring AI property name, and the provider's console gets a hard spending limit. See §14.
+
 **Not modeled in the schema, deliberately:** as with `shedlock`, there's nothing to add to the database for this — secrets are never persisted in any table, by design. This is a pure infrastructure/configuration concern (see `subscribe_master_requirements.md`, NFR-20).
 
 **A real gotcha worth knowing about: `spring.config.import: vault://` must live in each profile-specific YAML file, not the base `application.yaml`.** Splitting them — the import in the base file, the Vault connection properties (like `spring.cloud.vault.token`) in a profile-specific file — causes a genuine, hard-to-diagnose failure: `Cannot create authentication mechanism for TOKEN`, thrown even when the token property is correctly set. The root cause is a documented Spring Boot Config Data API ordering issue (see [spring-projects/spring-boot PR #49324](https://github.com/spring-projects/spring-boot/pull/49324)) — `spring.config.import` resolves as part of processing the document it's declared in, which can happen before a *different* file's profile-specific properties are merged into the environment. The fix: declare the import in `application-dev.yaml` and `application-prod.yaml` themselves, alongside each profile's own Vault connection config, so both resolve together in the same document, in the correct order. See the comments in those two files for the full explanation. This also introduced one intentional behavior difference between environments: dev uses `optional:vault://` (degrades gracefully if Vault is unreachable), while prod uses a bare `vault://` (fails startup outright — a missing Vault in production should be a loud, immediate failure, not a silent boot without real secrets that fails confusingly downstream).
@@ -265,6 +267,7 @@ Application secrets — database credentials, SMTP credentials, the Stripe API k
 - [ ] Never edit an already-deployed Flyway migration — add a new one.
 - [ ] When adding a new subscription provider, insert into `subscription_providers` — don't hardcode provider names in application code.
 - [ ] Never commit a Vault token or read a secret from `.env` "just for local dev convenience" — local dev uses Vault the same way staging/prod do.
+- [ ] AI assistant (§14): call models only through Spring AI's `ChatClient` (never a provider-specific class outside `assistant.internal.provider`), never log prompt or reply text at INFO or above, and give every tool the customer id from the security context, never from a model-filled argument. Tools are read-only.
 - [ ] Any new POST endpoint with a real side effect a retry would repeat (creates data, sends an email, eventually charges a card) accepts an `Idempotency-Key` header and checks `idempotency_keys` (`V7`) before re-running that side effect — this is what distinguishes a genuine client retry from a truly new request, and it's what will prevent registration from sending a duplicate verification email (`NFR-33`) or `FR-12` (Wave 6) from double-charging a card on a network-drop-and-retry.
 
 ---
@@ -282,6 +285,7 @@ Application secrets — database credentials, SMTP credentials, the Stripe API k
 - **Refund reason consistency:** `refunds.reason` is free text; watch for drift into inconsistent values over time if application code isn't disciplined about using a fixed set of reason strings.
 - **Flyway deployment state:** check `flyway_schema_history` after any failed or interrupted deployment before assuming an environment is current.
 - **Verification emails failing to send (`FR-30`):** registration still succeeds when the email can't be sent, so a mail outage is silent to customers until they notice no email arrived. Watch for `verification email failed for customer …` warnings from `VerificationEmailListener` (the cause chain carries the real SMTP error), and for new customers with a `registered` but no `email_verification_sent` entry in `audit_logs` — see `COMMON_QUERIES.md` §4.
+- **AI assistant (§14, once built):** watch `subscribemaster.assistant.requests` by outcome (a rise in `error`/`timeout` means the provider is struggling; the circuit breaker should already be serving 503 `ASSISTANT_UNAVAILABLE`), and daily token totals in `assistant_usage` against the provider's spending limit. If something goes wrong with the model's behavior, `app.assistant.enabled=false` turns the assistant off with a configuration change, no code change.
 - **Vault sealed, or a token/lease renewal failing:** page immediately for a sealed Vault (the application can't retrieve secrets at all); track renewal failures separately from generic connectivity errors, since the fix differs from "Vault is unreachable."
 
 ---
@@ -291,6 +295,7 @@ Application secrets — database credentials, SMTP credentials, the Stripe API k
 - **RBAC (roles/permissions) instead of a simple `USER`/`ADMIN` flag.** More granular and extensible than what the original spec described, but it's a structural departure — worth flagging if this project is ever compared line-by-line against a simpler reference implementation.
 - **Transactional boundaries are entirely application-level.** The schema supports data integrity through constraints (`ON DELETE RESTRICT` on financial records, `CHECK` constraints, optimistic locking), but `@Transactional` demarcation itself is code, not something the database enforces on its own. Get code review specifically focused on transaction boundaries around any multi-table write involving `payment_history`.
 - **`app_logs`/`trace_spans` living in the primary database is a starting point, not an endorsement.** Both are explicitly flagged as likely candidates to externalize once volume becomes a real concern — build with that migration in mind rather than assuming they'll stay here indefinitely.
+- **The AI assistant's chat history is held by the client until `FR-51` (Wave 8).** Wave 5.8's assistant is stateless on the server apart from usage rows; server-side conversations arrive with the retention job that keeps them bounded. Building storage first, without retention, would mean an unbounded table of personal data in between.
 - **No formal risk register or DAR (Decision Analysis and Resolution) artifact.** A CMMI-style assessment flagged this as a gap. Deliberately not adopted: this project already does the actual substance of DAR — real alternatives considered, real trade-offs weighed, real outcomes recorded — inline, next to the decision it explains (see, e.g., the 2FA mechanism choice in `login_2fa_sequence.md`, the citext-vs-normalization discussion in `RegistrationRequest`, or the URL-vs-header versioning choice behind `NFR-25`). A separate, formal, weighted-criteria document would duplicate that same information in a second place — precisely the anti-pattern this project has avoided elsewhere (see §6.4's reasoning for why `notification_log`/`audit_logs`/plain logging stay separate by purpose rather than merged). Formal DAR exists to protect multi-stakeholder organizational decisions from disagreement or turnover; a solo project has neither problem to solve.
 
 ---
@@ -317,3 +322,30 @@ Waiting past Wave 4.5 — e.g. until Wave 11's quality gate — was rejected for
 ### 13.4 Database scope: schema partitioning, not schema separation
 
 `audit_logs.actor_id`/`resource_id` already have no real foreign key — deliberately, since they're polymorphic across `customer`/`staff` (§6.1) — and that's the existing precedent `NFR-29` generalizes: where a genuine module boundary is being crossed, the foreign key is replaced with an application-enforced reference instead of a database-enforced one. This does not mean every foreign key disappears — a subscription still has a real, DB-enforced foreign key to the customer that owns it if both stay within a boundary that's allowed to know about the other directly (to be decided as part of `NFR-26`'s design work, not assumed here). The point is a deliberate, reviewed decision per relationship, not a blanket rule.
+
+---
+
+## 14. AI assistant (planned, Wave 5.8 — not yet started)
+
+Full design: `design-docs/ai_assistant.md`. Requirements `FR-50`–`FR-54`, `NFR-49`–`NFR-51`.
+
+### 14.1 The backend is the only thing that talks to a model
+
+A future UI (or `curl` today) calls `POST /api/v1/assistant/chat` on this application; only the `assistant` module calls a model provider. That keeps the provider key on the server, puts every assistant request behind the same customer security chain and per-customer scoping as any other endpoint (`FR-04`), and makes changing providers a server-only change. Replies stream back as server-sent events.
+
+### 14.2 Provider-agnostic by construction (`NFR-49`)
+
+Spring AI's `ChatClient`/`ChatModel` is the module's only model interface, and the provider is chosen by configuration. A deterministic stub is the default for `dev` and all tests, Ollama is an optional free local model, and a hosted provider is chosen later against recorded criteria (no training on API data, retention, processing region, tool support, price). No hosted provider, AWS Bedrock included, is committed to yet. A test fails the build if provider-specific classes leak outside `assistant.internal.provider`.
+
+### 14.3 What the model can and can't reach
+
+The safety of this design doesn't rest on the prompt. It rests on structure:
+- **No write tools.** The assistant can't pause, cancel, pay or refund anything; at most it explains how.
+- **Tools are bound to the caller.** The customer id comes from the security context, never from an argument the model fills in, so a prompt-injected model can still only read the calling customer's data.
+- **Data sharing is opt-in (`FR-52`).** While it's off, data tools aren't registered for the request at all.
+- **Minimized results.** No ids, emails, payment methods or Stripe references go to the model, so PCI scope doesn't grow.
+- **Figures come from our code.** Totals and conversions are computed by existing services; the eval suite (`NFR-51`) checks that every number in a reply appears in a tool result.
+
+### 14.4 Where assistant data lives
+
+Following §6.4: per-request usage (provider, model, tokens, outcome; no content) goes to `assistant_usage`, which is also what rate limits and budgets count (`NFR-50`). Conversation content goes to `assistant_conversations`/`assistant_messages` (`FR-51`), deleted after a retention period. Only security-relevant changes go to `audit_logs`: the data-sharing opt-in, a customer deleting a conversation, and the retention job's runs (system actor `assistant_retention`). Prompt and reply text never go to application logs at INFO or above. Every table references `customer_id` without a database foreign key, per `NFR-29` (§13.4).
