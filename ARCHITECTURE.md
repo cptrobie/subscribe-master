@@ -221,7 +221,7 @@ If this application is ever horizontally scaled (multiple instances), the daily 
 
 ## 8. Migration strategy: Flyway, versioned and incremental
 
-Schema changes are delivered as versioned Flyway migrations (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V11` at the time of writing; `V5` is a skipped version number and is never reused, see `design-docs/payment_retry_and_dunning.md`) plus one repeatable migration (`R__seed_subscription_provider_catalog`), not a single monolithic script.
+Schema changes are delivered as versioned Flyway migrations (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V13` at the time of writing; `V5` is a skipped version number and is never reused, see `design-docs/payment_retry_and_dunning.md`) plus one repeatable migration (`R__seed_subscription_provider_catalog`), not a single monolithic script.
 
 **For developers:** once a migration has actually run in any shared environment (staging or production), **never edit it** — write a new `V{n+1}` migration instead, even for a one-line fix. Editing an already-applied migration breaks Flyway's checksum validation and will fail deployments for anyone who already ran it. (Nothing has run in a shared environment yet — there is no hosting until `NFR-21` — which is why early fixes in this project's history were made by editing existing migrations. That luxury ended with `V10`: **anything merged to `main` is now treated as applied and frozen**, since any clone may have run it. `V11` was edited in place for `NFR-34` only because it had not yet left the branch it was written on — see `V11`'s header for the rule as applied.)
 
