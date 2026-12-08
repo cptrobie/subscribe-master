@@ -94,6 +94,19 @@ that happens — not a fixed version number or a calendar date. Full
 webhook support (with the completion UI) belongs to that milestone, not
 before it.
 
+**Update (2026-12-08):** the split has started, for one module only.
+`NFR-52` (Wave 4.6) extracts the `message` module's delivery side into
+`messaging-service` and brings SQS (ElasticMQ locally) with Spring
+Modulith's publication registry as the outbox. Payment is **not** split,
+so the reasoning above still holds for webhooks today: a handler inside
+core writes to the database in-process. What changes is the cost of
+splitting payment later. The broker, the outbox, idempotent consumers,
+DLQs and contract tests will already exist, so a webhook receiver that
+must hand events to a separately deployed consumer would follow
+`design-docs/messaging_service_extraction.md` rather than start from
+nothing. The revisit trigger is unchanged: payment itself becoming a
+separate deployable.
+
 ## Exhausted retries → cancellation
 
 - No new `SubscriptionStatus` value for payment-failure cancellation.

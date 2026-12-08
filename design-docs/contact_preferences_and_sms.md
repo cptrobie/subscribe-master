@@ -117,6 +117,11 @@ Related changes the new behavior forces:
   `MessageChannel.SMS` exists — no caller changes (`ARCHITECTURE.md` §2.4: don't
   build a second mechanism, extend the existing one). *(Originally "mirrors
   `EmailSender`'s shape"; the interface came from `FR-30`.)*
+- **Built in `messaging-service`, not core** (`NFR-52`, Wave 4.6, which moves
+  `ChannelSender`, the dispatcher and `EmailSender` there). The Twilio credentials
+  go to that service's Vault path; core adds `sms` to `message_requests.channel`.
+  A Twilio failure comes back to core as a `failed` delivery outcome, and the
+  email fallback (`FR-39`) is the dispatcher's job inside `messaging-service`.
 - **Credentials (account SID, auth token, sender number) live in Vault**
   (`NFR-20`), never in committed yaml.
 - **Tests never send real SMS**: unit tests mock `SmsSender`; integration tests

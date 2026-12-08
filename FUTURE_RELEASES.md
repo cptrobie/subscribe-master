@@ -31,11 +31,23 @@ These are rough notes, not requirements: no IDs, no sizes, no waves.
   - Would need: a database per service, a message broker, an API gateway,
     service discovery/config, contract tests between services, and a deployment
     platform (`NFR-21`).
-- **Message broker + transactional outbox (RabbitMQ or Kafka)** — **(repo:
-  `payment_retry_and_dunning.md`)**
+  - **First step picked up 2026-12-08 as `NFR-52`** (Wave 4.6): the `message`
+    module's delivery side becomes `messaging-service`, its own container,
+    talking to core over SQS in both directions, with JSON contract tests. It
+    brings the broker and contract tests; a database per service, a gateway and
+    service discovery are still open. See
+    `design-docs/messaging_service_extraction.md`.
+- ~~**Message broker + transactional outbox (RabbitMQ or Kafka)**~~ — **(repo:
+  `payment_retry_and_dunning.md`)** — **picked up 2026-12-08** as `NFR-52`
+  (Wave 4.6), with **SQS** as the broker (ElasticMQ locally) and Spring
+  Modulith's event publication registry as the outbox, because the first module
+  is split out there. The notes below are kept as the history of *why*.
   - Deliberately rejected while the app is one deployable; it only becomes
     necessary once modules are split apart.
   - Goes with the microservices item, not before it.
+  - SQS rather than RabbitMQ or Kafka: the chosen host is AWS
+    (`NFR-21`), SQS needs no broker to run, and the workload is plain
+    request/reply queues, not an event log to replay.
 - **Secondary, always-in-sync database for failover** — **(you)**
   - Removes the database as a single point of failure.
   - Effects already noted in `design-docs/actuator_observability.md`:
@@ -93,10 +105,18 @@ These are rough notes, not requirements: no IDs, no sizes, no waves.
     - dashboard metrics for send-failure and dropped-account rates (partly
       covered by `NFR-40`).
   - Decisions already made so they aren't re-argued:
-    - No broker.
+    - No broker. *(Superseded 2026-12-08: `NFR-52` brings SQS for message
+      delivery. Transient SMTP failures are then redelivered by the queue, but
+      deliberate retry of a `failed` or dead-lettered send is still not built.)*
     - If retry is built, first compare Spring Modulith's event publication
-      registry with JobRunr.
+      registry with JobRunr. *(After `NFR-52`, the registry is already in use,
+      so the comparison starts from it.)*
     - Queue only the customer id, and issue a fresh token at send time.
+      *(Applies to retry. `NFR-52`'s first send carries the rendered body,
+      token included; see its design doc §9.)*
+  - **New with `NFR-52`:** a ShedLock job that marks `message_requests` rows
+    still `pending` after a cut-off as `failed` (and audits it), plus a staff
+    or ops action to replay a dead-lettered request. Needs `FR-21` (Wave 7).
 - **SMS follow-ups** — **(repo: `contact_preferences_and_sms.md`)**
   - Twilio delivery-status webhooks (today we know "sent", not "delivered").
   - Handling STOP / opt-out replies.

@@ -127,8 +127,16 @@ Most issues involve one or more of these categories. Pick whichever apply and pa
 - [ ] Registered only when the customer's data-sharing opt-in is on (`FR-52`)
 - [ ] At least one eval case added under `src/test/resources/assistant/evals/`, and the tool added to the `tool` tag's fixed set (`NFR-51`)
 
+**New event crossing deployables (SQS queue, `NFR-52`):**
+- [ ] The payload is a versioned JSON contract (`schemaVersion`) with an example in `contracts/messaging/`, and both sides' contract tests pass
+- [ ] Published through Spring Modulith externalization (`@Externalized`, event publication registry) when core sends it, never with a direct client call inside the business transaction
+- [ ] The consumer is idempotent: a second delivery of the same message changes nothing (e.g. a conditional update on a correlation row)
+- [ ] Acknowledged only after its own effects (including any reply event) are done; a transient failure throws so the queue redelivers
+- [ ] The queue has a dead-letter queue (`maxReceiveCount = 3`), declared in `compose/elasticmq/elasticmq.conf` and in the IaC
+- [ ] No body, token or unmasked recipient is logged on either side (NFR-23)
+
 **New test:**
-- [ ] Follows the `SubscribeMasterApplicationIT` Testcontainers pattern if it needs a real Postgres/Vault, rather than a hand-rolled setup
+- [ ] Follows the `SubscribeMasterApplicationIT` Testcontainers pattern if it needs a real Postgres/Vault (or, from `NFR-52`, ElasticMQ), rather than a hand-rolled setup
 - [ ] Named `*Test`/`*Tests` for unit tests (runs via Surefire) or `*IT` for integration tests (runs via Failsafe) — this suffix is mechanically load-bearing, not just a style choice
 
 ---
@@ -193,13 +201,15 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 | 2 | 60 | | 7 | 60 |
 | 4 | 40 | | 8 | 76 |
 | 4.5 | 72 | | 9 | 76 |
-| 5 | 56 | | 10 | 64 |
-| 5.5 | 76 | | 11 | 36 |
+| 4.6 | 24 | | 10 | 64 |
+| 5 | 56 | | 11 | 36 |
+| 5.5 | 76 | | | |
 | 5.7 | 68 | | | |
 | 5.8 | 76 | | | |
 
 A wave under 60h is fine when there's a reason:
 - **Wave 4:** it's the last stop before 4.5, so padding it only delays the modulith wave.
+- **Wave 4.6:** one focused step (`NFR-52`) between Wave 4.5 and Wave 5.5, which must not wait on anything else.
 - **Wave 11:** it's verification, not build work.
 
 Wave 4's figure includes `NFR-35` (S) and `NFR-47` (S). On 2026-11-12: `NFR-46` (S) was added to Wave 2 and `NFR-48` (M) to Wave 6 directly after `NFR-21` (taking it to 72h, above the 70h target but under the 80h cap), `FR-21` moved from Wave 8 to Wave 7 ahead of `FR-29`'s schedulers, and Wave 5.7 was inserted for staff administration (`FR-45`, `FR-46`), taking `FR-05` from Wave 2 and `FR-41` from Wave 7. That leaves Wave 2 at 60h, Wave 6 at 72h, Wave 7 at 60h, Wave 8 at 52h and Wave 5.7 at 52h. Wave 4.5's includes `NFR-45` (S), added 2026-11-07, which takes it to 72h: above the 70h target but under the 80h cap. The full reasoning for each move is in `design-docs/actuator_observability.md` ("Wave placement") and `design-docs/contact_preferences_and_sms.md` ("Scheduling"). `scripts/one_time/wave_rebalance_2026-10-23.sh` relabels the moved issues.
@@ -207,6 +217,8 @@ Wave 4's figure includes `NFR-35` (S) and `NFR-47` (S). On 2026-11-12: `NFR-46` 
 On 2026-11-17 the customer password requirements were added: `FR-47` (S) and `FR-48` (M) take Wave 5.7 from 52h to 68h, and `FR-49` (M) takes Wave 8 from 52h to 64h. Both waves had been under 60h with a recorded reason; now neither is. See `design-docs/password_change_and_reset.md` ("Scheduling").
 
 On 2026-12-03 the AI assistant set was added (`FR-50`–`FR-54`, `NFR-49`–`NFR-51`, about 100h). Wave 5.8 was inserted for the foundation (76h: above the 70h target, under the 80h cap). `FR-51` (M) takes Wave 8 from 64h to 76h, and `FR-54` (M) takes Wave 9 from 64h to 76h; each depends on something only those waves provide (ShedLock's first use in Wave 7, and Wave 9's statistics). The table above shows the figures after this change. See `design-docs/ai_assistant.md` ("Scheduling").
+
+On 2026-12-08 `NFR-52` (L, messaging service extraction) was added as the new Wave 4.6 (24h). It couldn't join Wave 4.5, which is at 72h (an L would take it to 96h, over the cap) and whose scope note excludes service extraction. See `design-docs/messaging_service_extraction.md` ("Scheduling").
 
 ## Wave status markers
 
@@ -344,6 +356,20 @@ Full reasoning, including the estimated cost of delaying further and the specifi
 
 **Note for `NFR-26`'s boundary design:** decide which module owns log management (`app_logs`, `log_settings`, `logger_level_overrides`, the archive job): `auditlog` or a new module. Deciding it here means `NFR-43` onward is built in the right place. See `actuator_observability.md`.
 
+## Wave 4.6 — Messaging service extraction
+
+*(Inserted 2026-12-08. Needs a new `wave-4.6` label, created by `scripts/one_time/nfr-52_messaging_service_add.sh`; the issue uses the existing `domain:messaging` label.)*
+
+**Rationale:** the first step past Wave 4.5's single deployable. The `message` module's delivery side becomes its own service in its own container, and the two sides exchange events over SQS in both directions (requests out, delivery outcomes back), with ElasticMQ standing in for SQS locally and in tests. One small, stateless module is extracted, so the cost of a split (broker, at-least-once delivery, idempotent consumers, contracts, tracing across processes) is practised without splitting everything. Placed here because:
+- it comes **after Wave 4.5**: it needs enforced boundaries (`NFR-26`, `NFR-27`), the event convention and publication registry (`NFR-28`), after-commit auditing (`NFR-45`) and the `message` module's own schema (`NFR-29`);
+- it comes **after Wave 4's `NFR-42`**, so a request can be traced across the hop;
+- it comes **before Wave 5.5**, so `FR-33`'s OTP and `FR-37`'s `SmsSender` are built on the new path, not moved later;
+- it comes **before Wave 6's `NFR-21`**, which then deploys two containers and real SQS (and gets its "image for the application" prerequisite from here).
+
+About 24h, below the 60h target on purpose (see "Wave sizing"). See `design-docs/messaging_service_extraction.md`.
+
+- `[NFR-52] Messaging service extraction: message delivery as a separate container, two-way events over SQS (ElasticMQ locally)` — **[L]** — depends on `NFR-26`–`NFR-29` and `NFR-45` (Wave 4.5) and `NFR-42` (Wave 4). Adds `message_requests` in core; `messaging-service/` as a sibling Maven project; queues `message-requested` and `message-delivery-result`, each with a DLQ; JSON contracts in `contracts/messaging/`; images by `spring-boot:build-image`; CI builds both and runs a round-trip smoke test. Five steps, one commit and push each (see the design doc). **Not sourced from `task.pdf`.**
+
 ## Wave 5 — Currency conversion & application log storage
 
 **Rationale:** needed before payments can display/report meaningfully in the customer's base currency, but doesn't block subscription CRUD itself — can run in parallel with Wave 3/4 if you have the capacity. `NFR-43` and `NFR-37` were added in the 2026-10-23 rebalance. With them, errors are stored in a table and readiness probes exist before payments and deployment work arrive in Wave 6.
@@ -370,7 +396,7 @@ None of these are needed before Wave 4.5, which only waits on Wave 2's RBAC work
 - `[FR-36] Customer phone number and preferred contact method (email/text, default email), customer-updatable via API` — **[M]** — no dependencies. **First in this wave, before `FR-33`/`FR-34`:** `FR-34` also changes `customers` (`two_factor_enabled`), so making all the `customers` schema changes in one pass is cheaper than revisiting the table later. On its own it only lets a customer store a number and keep email selected — text becomes selectable once `FR-38` (later in this wave) verifies the number. Email verification (`FR-30`/`FR-31`) is unaffected. **Not sourced from `task.pdf`.** See `contact_preferences_and_sms.md` for the full design.
 - `[FR-33] Two-factor authentication (email OTP)` — **[L]** — sends the OTP through `MessageService` (delivered by `FR-30`); see `login_2fa_sequence.md` for the full design. *(Ships email-only first, as originally designed. `FR-39` (Wave 8) later amends it to deliver the OTP on the customer's preferred channel.)*
 - `[FR-34] 2FA toggle (per-customer enable/disable)` — **[S]** — depends on `FR-33`
-- `[FR-37] SMS sending via Twilio (SmsSender)` — **[M]** — a `ChannelSender` implementation beside `EmailSender` in the `message` module, so `MessageService` routes to it with no caller changes; needs a Twilio account and Vault-held credentials. **Not sourced from `task.pdf`.**
+- `[FR-37] SMS sending via Twilio (SmsSender)` — **[M]** — a `ChannelSender` implementation beside `EmailSender` in the `message` module, so `MessageService` routes to it with no caller changes; needs a Twilio account and Vault-held credentials. **Not sourced from `task.pdf`.** *(From `NFR-52`, Wave 4.6: built in `messaging-service`, where `ChannelSender` and `EmailSender` then live.)*
 - `[FR-38] Phone verification (SMS code) required before text can become the preferred contact method` — **[L]** — depends on `FR-36` and `FR-37`. **Not sourced from `task.pdf`.**
 
 ## Wave 5.7 — Staff administration & token lifecycle
@@ -418,7 +444,7 @@ The remaining assistant items depend on later waves: `FR-51` (conversation histo
 
 - `[FR-12] Payment history persistence, including after subscription cancellation` — **[L]** *(when this lands, remove the `com/acuity/subscribemaster/payment/**` exclude from `jacoco-check` in `pom.xml` (`NFR-11`) — and from the `pitest` profile's `excludedClasses` — in the same change that removes `PaymentController`'s `@Hidden`; the merged gate must still pass at 90% line / 80% branch with payment included.)*
 - `[NFR-03] Transactional integrity on money-related operations` — **[M]**
-- `[NFR-21] CD pipeline: automated deployment to staging/prod` — **[L]** *(blocked — do not start until a hosting platform is chosen; see `subscribe_master_requirements.md` for the full prerequisite list. Placed here because this wave completes the "Waves 0–6" milestone, the first point where deploying something actually means anything.)*
+- `[NFR-21] CD pipeline: automated deployment to staging/prod` — **[L]** *(blocked — do not start until a hosting platform is chosen; see `subscribe_master_requirements.md` for the full prerequisite list. Placed here because this wave completes the "Waves 0–6" milestone, the first point where deploying something actually means anything.)* *(From `NFR-52`, Wave 4.6: deploys two containers, both images already built by `spring-boot:build-image`, plus real SQS queues and DLQs; size the host for two JVMs.)*
 - `[NFR-48] Staff API restricted at the network edge; real client IP in audit logs behind the proxy` — **[M]** — depends on `NFR-21`; **directly after it in this wave** (moved from Wave 7 on 2026-11-12), so the first real deployment never has the staff API open to the internet or an audit trail full of the proxy's address. Edge rules keep `/api/v1/staff/**` off the internet; `server.forward-headers-strategy`, trusting only the proxy, keeps audit `ip_address` correct. See `NFR-48`'s notes in `subscribe_master_requirements.md`.
 
 ## Wave 7 — Payment resilience & runtime diagnostics
