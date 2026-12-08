@@ -57,3 +57,7 @@ precedent (see `V1`'s own migration comment for why).
 ## Amendment: delivery channel (`FR-39`)
 
 The diagram above shows email only. Under `FR-36`–`FR-39` the code is sent on the customer's **preferred contact channel** (email or text), a wrong-code resend uses the same channel, and a Twilio failure falls back to email (audit-logged) instead of locking the customer out. `customer_two_factor_codes` also records the channel used. The password-first order, attempt limit and lockout rules are unchanged. `FR-33` ships email-only first (Wave 5.5); `FR-39` (Wave 8) makes this change. Full design: `contact_preferences_and_sms.md`.
+
+## Amendment: delivery through `messaging-service` (`NFR-52`)
+
+From Wave 4.6 on, `MessageService.send` queues the code's message and returns at once; `messaging-service` delivers it and reports the outcome back over SQS (`design-docs/messaging_service_extraction.md`). The `/login` response therefore never waits for, or fails on, the email or text itself: a delivery failure arrives later as a `failed` outcome, and the customer's recovery is the wrong-code/resend path above. `FR-33` adds a `purpose` value to `message_requests`. Delivery is at-least-once, so a rare duplicate message carries the same code. That's harmless, since only the stored hash is checked. The code's expiry should allow for queueing delay (seconds normally, longer while messaging-service is down).

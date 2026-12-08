@@ -77,6 +77,36 @@ sequenceDiagram
 
 Any rejection inside T1 (409 or 429 from `EmailVerificationService`) rolls T1 back, so nothing is stored under the key and a retry runs again. The credential check's counter update isn't part of T1, so it survives.
 
+## After `NFR-52` (Wave 4.6): the send moves to `messaging-service`
+
+The diagram above records `FR-40` as built, with `VerificationEmailListener` calling `MessageService` and auditing the outcome in the same thread. Once `NFR-52` lands, everything up to and including the 202 is unchanged, and so are the checks below. Only the part after `AFTER_COMMIT` changes:
+
+```mermaid
+sequenceDiagram
+    participant L as VerificationEmailListener
+    participant M as MessageService (core)
+    participant DB as PostgreSQL
+    participant S as messaging-service
+    participant R as Result listener (core)
+
+    Note over L: AFTER_COMMIT, as before
+    L->>M: send(link with raw token, context: EMAIL_VERIFICATION, customerId, ip)
+    M->>DB: message_requests (pending) + event_publication
+    M-->>L: requestId (no SMTP wait, no exception to catch)
+    DB-->>S: MessageRequested via SQS message-requested
+    S->>S: SMTP send
+    S-->>R: MessageDeliveryResult via SQS message-delivery-result
+    R->>DB: pending → sent / failed (first delivery only)
+    R->>DB: audit EMAIL_VERIFICATION_SENT or _SEND_FAILED (via auth)
+```
+
+- **The 202 still means "accepted for sending",** now more literally: the request is durably queued in the same database as the token, via the publication registry.
+- **A transient SMTP failure is now retried** (up to 3 receives, then the DLQ). That's a side effect of the queue, not the tabled "retry failed sends" feature: a request that reaches the DLQ stays `pending` and gets no audit row until someone acts.
+- **The audit row arrives seconds after the 202,** not before it.
+- **The replay rule is unchanged.** A replay publishes nothing, so it creates no `message_requests` row.
+
+See `design-docs/messaging_service_extraction.md` for the full design and the end-to-end registration sequence.
+
 ## Order of checks and their responses
 
 ```mermaid
@@ -120,5 +150,5 @@ flowchart TD
 ## Not covered
 
 - Notifying the old address when the email changes.
-- Retrying a failed send (tabled under `NFR-34`).
+- Retrying a failed send (tabled under `NFR-34`). `NFR-52` redelivers *transient* failures as a side effect of the queue; deliberate retry of a `failed` or dead-lettered send is still not built.
 - `FR-32`'s cleanup must use the customer's **latest** token's `expires_at` once resends exist. That change belongs to `FR-32`.

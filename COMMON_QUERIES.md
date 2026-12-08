@@ -227,6 +227,8 @@ WHERE r.action = 'registered'
 ORDER BY r.created_at DESC;
 ```
 
+From Wave 4.6 (`NFR-52`) the `email_verification_sent` row is written when messaging-service's outcome reaches core, seconds after registration. Add `AND r.created_at < now() - interval '10 minutes'` so registrations still in flight aren't reported, and use the `message_requests` queries in §5 to see whether those sends are `pending` or `failed`.
+
 **Expired tokens ready for cleanup** (housekeeping job — run periodically, not ad hoc):
 
 ```sql
@@ -260,6 +262,37 @@ SELECT EXISTS (
       AND notification_type = $2
       AND immutable_date_utc(sent_at) = immutable_date_utc(now())
 ) AS already_sent_today;
+```
+
+**Message requests with no outcome yet** (from `NFR-52`, Wave 4.6; `ARCHITECTURE.md` §15). A few seconds is normal. Rows older than a few minutes mean `messaging-service` is down, its queue is backed up, or the request went to `message-requested-dlq`:
+
+```sql
+SELECT id, purpose, channel, customer_id, requested_at,
+       now() - requested_at AS waiting_for
+FROM message_requests
+WHERE status = 'pending'
+  AND requested_at < now() - interval '5 minutes'
+ORDER BY requested_at;
+```
+
+**Message delivery outcomes over the last day, by purpose** (failure categories are a fixed set; the SMTP detail is only in messaging-service's log):
+
+```sql
+SELECT purpose, channel, status, failure_category, count(*)
+FROM message_requests
+WHERE requested_at >= now() - interval '1 day'
+GROUP BY purpose, channel, status, failure_category
+ORDER BY purpose, status;
+```
+
+**Every message sent to one customer, newest first** (no recipient or body is stored, only what was sent and how it went):
+
+```sql
+SELECT id, purpose, channel, status, failure_category, requested_at, completed_at
+FROM message_requests
+WHERE customer_id = $1
+ORDER BY requested_at DESC
+LIMIT 50;
 ```
 
 **Stuck ShedLock entries** (a lock held past its expiry with no completed job — see `ARCHITECTURE.md` §7.1):

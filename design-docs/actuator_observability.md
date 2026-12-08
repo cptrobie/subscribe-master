@@ -573,7 +573,7 @@ destination, because audit logs always go to the table.
 | `ARCHITECTURE.md` §11 (actor check) | "Every `actor_id` resolves to a real row" must treat the new `log_archiver` reserved id like `RETRY_SCHEDULER`'s. | `NFR-44` |
 | `NFR-18` row, `V6` (via a new drop migration) | Re-scoped: met by Micrometer Tracing + Tempo; `trace_spans` dropped. | `NFR-42` |
 | `ARCHITECTURE.md` §6 intro table, §6.2, §6.5, §10, §11, §12 | `trace_spans` leaves the "three logging concerns" table (traces become external, like metrics); §6.5 Grafana reads Tempo; §10's checklist line, §11's growth alert and §12's trade-off drop their `trace_spans` half. | `NFR-42` |
-| `subscribe_master_erd.drawio`, `PRESENTATION_OUTLINE.md` | Remove `trace_spans`; add `log_settings` and `logger_level_overrides`; `app_logs`' new columns. | `NFR-42`, `NFR-43`, `FR-42` |
+| `subscribe_master_erd.drawio` | Remove `trace_spans`; add `log_settings` and `logger_level_overrides`; `app_logs`' new columns. | `NFR-42`, `NFR-43`, `FR-42` |
 | `NFR-32` notes | Grafana itself arrives earlier, with `NFR-42` (Wave 4), holding only the Tempo data source; `NFR-32` adds PostgreSQL and Prometheus sources and the dashboards. | `NFR-42` |
 | `NFR-26` notes (Wave 4.5) | Decide which module owns log management, so `NFR-43` onward is built in the right module. | wave plan |
 | `IMPLEMENTATION_BACKLOG.md` wave headings and notes | Part of the wider wave rebalance: new titles, Wave 2's order line, and `NFR-18` closed by `NFR-42`. | wave plan |
