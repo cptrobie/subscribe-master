@@ -3,8 +3,8 @@
 Captures the design decisions made for `FR-35` (staff management of the
 `subscription_providers` catalog). Written ahead of implementation; the
 questions it left open were settled on 2026-11-27 and are recorded under
-"Scope" below, along with optimistic locking, added during implementation
-(2026-12-10). **Not sourced
+"Scope" below; the decisions made during implementation (2026-12-09 and
+2026-12-10, including optimistic locking) are recorded alongside them. **Not sourced
 from `task.pdf`** — added deliberately, surfaced while auditing
 `SubscriptionControllerCreateTest`'s fixture data for realism against
 `ARCHITECTURE.md` §3.3's previously-undecided category-population question.
@@ -54,6 +54,21 @@ placed in a later wave.
     (`WHERE deleted_at IS NULL`), or Postgres finds no matching unique
     index once `V14` drops the plain `UNIQUE` and the seed fails on every
     fresh database. Fixed in `V14`'s commit.
+- **Settled during implementation (2026-12-09):**
+  - **One way to store "no value".** A blank or whitespace-only `category`,
+    `logo_url` or `website_url` is stored as `NULL`, never as `""`, on both
+    create and update. Otherwise "no category" could be stored two ways,
+    and every reader (the subscription category snapshot, a future filter)
+    would have to check for both. Names are stripped before the clash
+    check, so `" Netflix "` clashes with `Netflix`.
+  - **`PUT` is a full replace.** All four fields are taken from the
+    request, so sending `null`, a blank value, or leaving a field out
+    clears it. There is no partial update (`PATCH`): the form always sends
+    the whole provider, and a full replace keeps "clear this field" simple.
+  - **A no-change update is a no-op.** If the request matches the stored
+    provider (after stripping and blank-to-null), nothing is saved and
+    nothing is audited, and the provider is returned with a `200`. A name
+    that differs only in surrounding spaces counts as no change.
 - **Still out of scope, deliberately deferred:**
   - **Reactivation.** Not supported: no endpoint, and a deactivated
     provider can't be updated. To bring a provider back, staff create a new
@@ -186,7 +201,7 @@ input at all, so there is no "new provider" for it to validate.
 was resolving `providerName` from the client-supplied `request.providerId()`
 instead of the subscription's real, stored `providerId` — and a related API
 consistency gap, `subscriptionId` living in the request body instead of the
-URL path like every sibling endpoint. Both were fixed in the Wave 3 merge (d09ccbd): `update()` now resolves the name from the stored `providerId`, and the id is a path variable on `PUT /api/v1/subscribe/{id}`.)`
+URL path like every sibling endpoint. Both were fixed in the Wave 3 merge (d09ccbd): `update()` now resolves the name from the stored `providerId`, and the id is a path variable on `PUT /api/v1/subscribe/{id}`.)
 
 ## Audit logging
 
@@ -200,3 +215,19 @@ every write will be rejected at the database level regardless of what the
 application code does. Console (SLF4J) logging of who/what/when, matching
 the existing service-layer pattern (`logger.info("Subscription {} created
 for customer {}", ...)`), applies here the same way.
+
+**What each entry records** (`audit_logs.details`, `NFR-41`), with the staff
+user as actor, `subscription_provider` as the resource and the provider's
+id as the resource id:
+
+| Action | `details` |
+|---|---|
+| `PROVIDER_CREATED` | `{"name": ...}` |
+| `PROVIDER_UPDATED` | Only the fields that changed, in the order name, category, `logoUrl`, `websiteUrl`, each as `{"from": ..., "to": ...}`. A field that had no value has `"from": null`. A no-change update writes no entry. |
+| `PROVIDER_DEACTIVATED` | `null`. The action itself says what happened. |
+
+Each entry is written in the same transaction as the change, so a rejected
+or rolled-back request (a name clash, a stale `@Version`, a second
+deactivate) leaves no audit row. `StaffProviderApiIT` checks this against
+real Postgres, including that a `null` "from" survives the JSONB round
+trip.

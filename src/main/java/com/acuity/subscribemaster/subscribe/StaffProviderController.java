@@ -29,6 +29,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Staff endpoints for the subscription provider catalog (FR-35). The first production endpoints to
+ * use FR-06's staff permissions: each one requires its own permission ({@code view_providers},
+ * {@code create_providers}, {@code update_providers}, {@code deactivate_providers}), all granted to
+ * {@code admin} in V14.
+ *
+ * <p>The controller stays thin. The audit actor is the token's subject (the staff user's id) and
+ * the audit IP is the request's remote address; the catalog rules live in {@link
+ * ProviderCatalogService}. Each endpoint's responses are documented by its OpenAPI annotations.
+ */
 @RestController
 @RequestMapping("/api/v1/staff/providers")
 @Tag(
@@ -44,6 +54,7 @@ public class StaffProviderController {
     this.providerCatalogService = providerCatalogService;
   }
 
+  /** Lists every provider, including deactivated ones. */
   @Operation(
       summary = "List all catalog providers",
       description =
@@ -72,6 +83,7 @@ public class StaffProviderController {
     return ResponseEntity.ok(response);
   }
 
+  /** Creates a provider and returns it with a 201. */
   @Operation(
       summary = "Create a catalog provider",
       description =
@@ -115,6 +127,7 @@ public class StaffProviderController {
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
+  /** Replaces an active provider's fields; a field left out is cleared. */
   @Operation(
       summary = "Update a catalog provider",
       description =
@@ -168,6 +181,7 @@ public class StaffProviderController {
     return ResponseEntity.ok(response);
   }
 
+  /** Deactivates a provider (soft delete, one-way). */
   @Operation(
       summary = "Deactivate a catalog provider",
       description =

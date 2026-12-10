@@ -19,6 +19,26 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Staff management of the subscription provider catalog (FR-35): list, create, update and
+ * deactivate. Permission checks happen in {@link StaffProviderController}; this service enforces
+ * the catalog's own rules.
+ *
+ * <ul>
+ *   <li><b>Unique active names.</b> No two active providers share a name. The check up front gives
+ *       the usual 409; the V14 partial unique index ({@code WHERE deleted_at IS NULL}) catches a
+ *       concurrent request that passes the same check, and its violation becomes the same 409.
+ *   <li><b>One way to store "no value".</b> Names are stripped; blank or whitespace-only optional
+ *       fields are stored as {@code null}, never {@code ""}.
+ *   <li><b>Soft delete only.</b> Deactivating sets {@code deleted_at}; rows are never removed, so a
+ *       subscription that references a provider is never orphaned. Deactivation is one-way.
+ *   <li><b>Every change is audited</b> in the same transaction, attributed to the staff user.
+ *       Updates record only the fields that changed, each as a {@code {from, to}} pair (NFR-41).
+ *   <li><b>Optimistic locking.</b> {@code @Version} on {@link SubscriptionProvider} (NFR-04) turns
+ *       a race between an update and a deactivate into a 409 {@code CONCURRENT_MODIFICATION},
+ *       rather than letting a stale update reactivate a deactivated provider.
+ * </ul>
+ */
 @Service
 public class ProviderCatalogService {
   private final SubscriptionProviderRepository providerRepo;
@@ -32,11 +52,27 @@ public class ProviderCatalogService {
     this.auditLogService = auditLogService;
   }
 
+  /**
+   * Returns every provider, active and deactivated. Staff see the whole catalog; a deactivated
+   * provider is marked by its {@code deactivatedAt}.
+   *
+   * @return all providers, or an empty list if the catalog is empty
+   */
   @Transactional(readOnly = true)
   public List<ProviderResponse> list() {
     return providerRepo.findAll().stream().map(this::toResponse).toList();
   }
 
+  /**
+   * Adds an active provider and audits it as {@code PROVIDER_CREATED} with {@code {name}}.
+   *
+   * @param staffId the staff user making the change, recorded as the audit actor
+   * @param request the new provider; the name is stripped and blank optional fields become null
+   * @param ipAddress the caller's address, recorded on the audit entry
+   * @return the saved provider
+   * @throws ProviderNameTakenException if an active provider already has the name, including one
+   *     created by a concurrent request
+   */
   @Transactional
   public ProviderResponse create(UUID staffId, ProviderRequest request, String ipAddress) {
     var newProviderName = request.name().strip();
@@ -72,6 +108,20 @@ public class ProviderCatalogService {
     return toResponse(savedProvider);
   }
 
+  /**
+   * Replaces an active provider's fields with the request's (a full replace, so a {@code null} or
+   * blank optional field clears it). Audits {@code PROVIDER_UPDATED} with only the changed fields;
+   * if nothing changed, returns the provider as is, with no save and no audit entry.
+   *
+   * @param staffId the staff user making the change, recorded as the audit actor
+   * @param id the provider to update
+   * @param request the provider's new values
+   * @param ipAddress the caller's address, recorded on the audit entry
+   * @return the provider after the update
+   * @throws EntityNotFoundException if no active provider has this id; a deactivated provider can't
+   *     be updated
+   * @throws ProviderNameTakenException if another active provider already has the new name
+   */
   @Transactional
   public ProviderResponse update(UUID staffId, UUID id, ProviderRequest request, String ipAddress) {
     var newName = request.name().strip();
@@ -130,6 +180,17 @@ public class ProviderCatalogService {
     return toResponse(savedProvider);
   }
 
+  /**
+   * Deactivates a provider by setting {@code deleted_at}, and audits {@code PROVIDER_DEACTIVATED}
+   * with no details. Its name becomes free for a new provider. There is no reactivation.
+   *
+   * @param staffId the staff user making the change, recorded as the audit actor
+   * @param id the provider to deactivate
+   * @param ipAddress the caller's address, recorded on the audit entry
+   * @return the deactivated provider
+   * @throws EntityNotFoundException if no provider has this id
+   * @throws InvalidStateTransitionException if the provider is already deactivated
+   */
   @Transactional
   public ProviderResponse deactivate(UUID staffId, UUID id, String ipAddress) {
     var provider =
@@ -179,6 +240,7 @@ public class ProviderCatalogService {
     }
   }
 
+  /** Maps the entity to its API shape; {@code deleted_at} is exposed as {@code deactivatedAt}. */
   ProviderResponse toResponse(SubscriptionProvider p) {
     return new ProviderResponse(
         p.getId(),
