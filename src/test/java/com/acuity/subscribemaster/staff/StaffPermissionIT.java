@@ -41,11 +41,13 @@ import org.testcontainers.utility.DockerImageName;
  * through the real HTTP stack, staff security chain, {@code StaffJwtAuthenticationConverter},
  * Postgres (Testcontainers) and Vault. Tokens come from the real staff login endpoint.
  *
- * <p><b>The probe endpoint.</b> No production endpoint checks a permission yet, so {@link
- * PermissionProbeController} adds one, guarded by {@code hasAuthority('view_audit_logs')}. It is a
- * class nested in this test, which Spring Boot's test scanning skips, so it exists only in this
- * test's context through {@code @Import}: never in the application and never in other ITs. Its path
- * is under {@code /api/v1/staff/**}, so requests go through the staff chain.
+ * <p><b>The probe endpoint.</b> {@link PermissionProbeController} is a minimal endpoint guarded by
+ * {@code hasAuthority('view_audit_logs')}, so these tests check the permission mechanism itself
+ * without depending on any feature's rules. It was written before any production endpoint checked a
+ * permission; the provider catalog endpoints (FR-35) now do, and {@code StaffProviderApiIT} covers
+ * them. It is a class nested in this test, which Spring Boot's test scanning skips, so it exists
+ * only in this test's context through {@code @Import}: never in the application and never in other
+ * ITs. Its path is under {@code /api/v1/staff/**}, so requests go through the staff chain.
  *
  * <p><b>What these tests show.</b>
  *

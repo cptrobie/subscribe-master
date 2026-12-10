@@ -1,4 +1,4 @@
-# Subscribe Master
+gi# Subscribe Master
 
 A backend system that consolidates a customer's paid subscriptions (Netflix, Spotify, Apple TV+, etc.) into one place, tracks spending in a customer-chosen base currency using real-time exchange rates, schedules and processes payments via Stripe, and sends renewal reminders before a payment is due.
 
@@ -49,7 +49,7 @@ This project started from a take-home assignment brief and has since grown into 
           -locations=filesystem:src/main/resources/db/migration \
           migrate
    ```
-   This applies every migration in `src/main/resources/db/migration/` in order (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V13`, then the repeatable `R__seed_subscription_provider_catalog`) and seeds the roles/permissions and subscription provider catalog.
+   This applies every migration in `src/main/resources/db/migration/` in order (`V1`, `V1.1`, `V2`–`V4`, `V6`–`V14`, then the repeatable `R__seed_subscription_provider_catalog`) and seeds the roles/permissions and subscription provider catalog.
 4. **Inspect the result** in pgAdmin 4, or `psql`, to confirm the schema and seed data landed as expected.
 5. **Seed Vault with the database credentials** the app will read at startup. Either method works — the CLI, if installed:
 
@@ -149,7 +149,7 @@ Subscription routes only ever return the caller's own rows (FR-04); a concurrent
 │   └── support/                               # Shared helpers: JWT issuing, PEM keys, tokens, email masking, branding, common exceptions
 ├── src/main/resources/
 │   ├── application*.yaml                      # Base config plus dev and prod profiles
-│   ├── db/migration/                          # Flyway schema + seed migrations, V1–V13 + repeatable catalog seed (source of truth for the DB)
+│   ├── db/migration/                          # Flyway schema + seed migrations, V1–V14 + repeatable catalog seed (source of truth for the DB)
 │   └── local-dev-keys/                        # Locally-generated JWT signing key pair -- gitignored, see "Getting started" step 5
 ├── src/test/java/com/acuity/subscribemaster/  # Unit and integration tests (Testcontainers), mirroring the main packages
 ├── src/test/resources/test-jwt-keys/          # Dedicated test-only JWT key pair -- committed (disposable fixture, never a real credential)

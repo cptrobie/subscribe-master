@@ -5,6 +5,7 @@ import com.acuity.subscribemaster.idempotency.IdempotencyKeyMismatchException;
 import com.acuity.subscribemaster.idempotency.IdempotentReplayCorruptedException;
 import com.acuity.subscribemaster.idempotency.InvalidIdempotencyKeyException;
 import com.acuity.subscribemaster.subscribe.InvalidSubscriptionIdentityException;
+import com.acuity.subscribemaster.subscribe.ProviderNameTakenException;
 import com.acuity.subscribemaster.support.EntityNotFoundException;
 import com.acuity.subscribemaster.support.InvalidStateTransitionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -94,6 +95,18 @@ public class GlobalExceptionHandler {
             HttpStatus.CONFLICT,
             ErrorCode.ACCOUNT_ALREADY_EXISTS,
             "Email already registered",
+            request.getRequestURI());
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+  }
+
+  @ExceptionHandler(ProviderNameTakenException.class)
+  public ResponseEntity<ApiError> handleProviderNameTaken(
+      ProviderNameTakenException ex, HttpServletRequest request) {
+    ApiError body =
+        ApiError.of(
+            HttpStatus.CONFLICT,
+            ErrorCode.PROVIDER_NAME_TAKEN,
+            ex.getMessage(),
             request.getRequestURI());
     return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
   }
