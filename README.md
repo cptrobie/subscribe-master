@@ -1,4 +1,4 @@
-# Subscribe Master
+gi# Subscribe Master
 
 A backend system that consolidates a customer's paid subscriptions (Netflix, Spotify, Apple TV+, etc.) into one place, tracks spending in a customer-chosen base currency using real-time exchange rates, schedules and processes payments via Stripe, and sends renewal reminders before a payment is due.
 
