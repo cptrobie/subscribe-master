@@ -47,9 +47,9 @@ public class ProviderCatalogService {
     var newCatalogProvider =
         new SubscriptionProvider(
             newProviderName,
-            request.category() == null ? "" : request.category().strip(),
-            request.logoUrl(),
-            request.websiteUrl());
+            blankToNull(request.category()),
+            blankToNull(request.logoUrl()),
+            blankToNull(request.websiteUrl()));
 
     SubscriptionProvider savedProvider;
     try {
@@ -75,7 +75,9 @@ public class ProviderCatalogService {
   @Transactional
   public ProviderResponse update(UUID staffId, UUID id, ProviderRequest request, String ipAddress) {
     var newName = request.name().strip();
-    var newCategory = request.category() == null ? null : request.category().strip();
+    var newCategory = blankToNull(request.category());
+    var newLogoUrl = blankToNull(request.logoUrl());
+    var newWebsiteUrl = blankToNull(request.websiteUrl());
 
     var provider =
         providerRepo
@@ -91,8 +93,8 @@ public class ProviderCatalogService {
     var changes = new LinkedHashMap<String, Object>();
     addIfChanged(changes, "name", provider.getName(), newName);
     addIfChanged(changes, "category", provider.getCategory(), newCategory);
-    addIfChanged(changes, "logoUrl", provider.getLogoUrl(), request.logoUrl());
-    addIfChanged(changes, "websiteUrl", provider.getWebsiteUrl(), request.websiteUrl());
+    addIfChanged(changes, "logoUrl", provider.getLogoUrl(), newLogoUrl);
+    addIfChanged(changes, "websiteUrl", provider.getWebsiteUrl(), newWebsiteUrl);
 
     if (changes.isEmpty()) {
       return toResponse(provider);
@@ -100,10 +102,13 @@ public class ProviderCatalogService {
 
     provider.setName(changes.containsKey("name") ? newName : provider.getName());
     provider.setCategory(changes.containsKey("category") ? newCategory : provider.getCategory());
-    provider.setLogoUrl(changes.containsKey("logoUrl") ? request.logoUrl() : provider.getLogoUrl());
+    provider.setLogoUrl(changes.containsKey("logoUrl") ? newLogoUrl : provider.getLogoUrl());
     provider.setWebsiteUrl(
-        changes.containsKey("websiteUrl") ? request.websiteUrl() : provider.getWebsiteUrl());
+        changes.containsKey("websiteUrl") ? newWebsiteUrl : provider.getWebsiteUrl());
 
+    // A stale @Version throws ObjectOptimisticLockingFailureException, which isn't a
+    // DataIntegrityViolationException, so it passes through to GlobalExceptionHandler as
+    // 409 CONCURRENT_MODIFICATION.
     SubscriptionProvider savedProvider;
     try {
       savedProvider = providerRepo.saveAndFlush(provider);
@@ -138,6 +143,8 @@ public class ProviderCatalogService {
 
     provider.setDeletedAt(Instant.now());
 
+    // The check above reads a snapshot: if another request deactivated or updated the provider
+    // since, @Version fails this write with 409 CONCURRENT_MODIFICATION.
     var savedProvider = providerRepo.saveAndFlush(provider);
 
     logger.info("Provider {} deactivated by staff {}", savedProvider.getId(), staffId);
@@ -152,6 +159,14 @@ public class ProviderCatalogService {
         ipAddress);
 
     return toResponse(savedProvider);
+  }
+
+  /**
+   * Strips {@code value}; returns {@code null} if it is null or blank, so "no value" is stored one
+   * way.
+   */
+  private static String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.strip();
   }
 
   private static void addIfChanged(

@@ -5,12 +5,16 @@
 -- lets staff create, update and deactivate providers, so the table
 -- becomes mutable. Four changes:
 --
---   1. updated_at and deleted_at on subscription_providers.
+--   1. updated_at, deleted_at and version on subscription_providers.
 --      updated_at because the table is no longer insert-only, which
 --      takes it out of NFR-07's "append-only tables only get
 --      created_at" exception. deleted_at is the soft-delete flag:
 --      providers are deactivated, never deleted, so a provider that
---      subscriptions reference can never be orphaned.
+--      subscriptions reference can never be orphaned. version is for
+--      optimistic locking (NFR-04), as on customer_subscriptions (V4):
+--      an update writes back every column, so without it a stale
+--      update racing a deactivate would silently reactivate the
+--      provider. The losing request gets 409 CONCURRENT_MODIFICATION.
 --   2. name's UNIQUE constraint replaced with a partial unique index
 --      (WHERE deleted_at IS NULL). A plain UNIQUE would reserve a
 --      deactivated provider's name forever; the partial index frees
@@ -34,11 +38,15 @@
 -- See design-docs/provider_catalog_management.md.
 -- =====================================================================
 
--- 1. Timestamps. Existing rows get updated_at = now() from the default;
---    deleted_at stays NULL, so every seeded provider starts active.
+-- 1. Timestamps and version. Existing rows get updated_at = now() and
+--    version = 0 from the defaults; deleted_at stays NULL, so every
+--    seeded provider starts active. version matches V4's column, which
+--    the entity maps with @Version.
 ALTER TABLE subscription_providers ADD COLUMN updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 ALTER TABLE subscription_providers ADD COLUMN deleted_at TIMESTAMPTZ;
+
+ALTER TABLE subscription_providers ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
 
 -- 2. Name uniqueness among active providers only. V2 declared UNIQUE
 --    inline, so Postgres named the constraint <table>_<column>_key.
@@ -53,10 +61,10 @@ CREATE UNIQUE INDEX subscription_providers_active_name_uq ON subscription_provid
 --    view_customers). V1.1's CROSS JOIN grant to admin ran once, so
 --    these new rows need their own explicit grant.
 INSERT INTO permissions (name, resource, action) VALUES
-    ('create_providers',     'subscription_provider', 'create'),
-    ('update_providers',     'subscription_provider', 'update'),
-    ('deactivate_providers',     'subscription_provider', 'deactivate'),
-    ('view_providers',     'subscription_provider', 'read');
+    ('create_providers','subscription_provider', 'create'),
+    ('update_providers','subscription_provider', 'update'),
+    ('deactivate_providers','subscription_provider', 'deactivate'),
+    ('view_providers','subscription_provider', 'read');
 
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.name

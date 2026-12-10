@@ -83,7 +83,7 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getCustomerId()).isEqualTo(customerId);
@@ -98,8 +98,8 @@ class SubscriptionServiceTest {
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
 
     // then, that several service calls occurred
-    verify(providerRepo, times(1)).findByIdAndDeletedAtIsNull(providerId);
-    verify(auditLogSvc, times(1))
+    verify(providerRepo).findByIdAndDeletedAtIsNull(providerId);
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -146,7 +146,7 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getCustomerId()).isEqualTo(customerId);
@@ -160,7 +160,7 @@ class SubscriptionServiceTest {
 
     // then, that several service calls occurred
     verify(providerRepo, never()).findById(any());
-    verify(auditLogSvc, times(1))
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -220,16 +220,16 @@ class SubscriptionServiceTest {
     // contract must leave nextPaymentDate untouched; the other fields are unrelated to pause's
     // own behavior and were already proven correct by the create() tests.
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.PAUSED);
     assertThat(saved.getNextPaymentDate()).isEqualTo(nextPayBillDate);
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
-    verify(providerRepo, times(1)).findById(validProvider.getId());
-    verify(auditLogSvc, times(1))
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(providerRepo).findById(validProvider.getId());
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -286,7 +286,7 @@ class SubscriptionServiceTest {
     assertThat(response.customerId()).isEqualTo(customerId);
 
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.CANCELLED);
@@ -294,9 +294,9 @@ class SubscriptionServiceTest {
     assertThat(saved.getCancellationReason()).isEqualTo(CancellationReason.CUSTOMER_REQUESTED);
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
-    verify(providerRepo, times(1)).findById(validProvider.getId());
-    verify(auditLogSvc, times(1))
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(providerRepo).findById(validProvider.getId());
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -353,7 +353,7 @@ class SubscriptionServiceTest {
     assertThat(response.customerId()).isEqualTo(customerId);
 
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
@@ -361,9 +361,9 @@ class SubscriptionServiceTest {
     assertThat(saved.getCancellationReason()).isNull();
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
-    verify(providerRepo, times(1)).findById(validProvider.getId());
-    verify(auditLogSvc, times(1))
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(providerRepo).findById(validProvider.getId());
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -420,7 +420,7 @@ class SubscriptionServiceTest {
     assertThat(response.customerId()).isEqualTo(customerId);
 
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
@@ -428,9 +428,9 @@ class SubscriptionServiceTest {
     assertThat(saved.getCancellationReason()).isNull();
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
-    verify(providerRepo, times(1)).findById(validProvider.getId());
-    verify(auditLogSvc, times(1))
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(providerRepo).findById(validProvider.getId());
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -486,8 +486,8 @@ class SubscriptionServiceTest {
     assertThat(response.customerId()).isEqualTo(customerId);
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
-    verify(providerRepo, times(1)).findById(validProvider.getId());
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(providerRepo).findById(validProvider.getId());
     verifyNoInteractions(auditLogSvc);
   }
 
@@ -533,7 +533,7 @@ class SubscriptionServiceTest {
     assertThat(response.customerId()).isEqualTo(customerId);
 
     // then, that several service calls occurred
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
     verifyNoInteractions(providerRepo);
     verifyNoInteractions(auditLogSvc);
   }
@@ -622,7 +622,7 @@ class SubscriptionServiceTest {
     assertThat(responses.get(1).amount()).isEqualTo(amount2);
     assertThat(responses.get(1).status()).isEqualTo(SubscriptionStatus.PAUSED);
 
-    verify(providerRepo, times(1)).findById(validProvider.getId());
+    verify(providerRepo).findById(validProvider.getId());
     verifyNoInteractions(auditLogSvc);
   }
 
@@ -683,7 +683,7 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getCustomName()).isEqualTo(updateCustomName);
@@ -693,8 +693,8 @@ class SubscriptionServiceTest {
     assertThat(saved.getBillingFrequency()).isEqualTo(updatedBillFreq);
 
     // then, that several service calls occurred
-    verify(providerRepo, times(1)).findById(validProvider.getId());
-    verify(auditLogSvc, times(1))
+    verify(providerRepo).findById(validProvider.getId());
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -754,15 +754,15 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getBillingFrequency()).isEqualTo(BillingFrequency.CUSTOM);
     assertThat(saved.getBillingIntervalDays()).isEqualTo(updatedBillIntervalDays);
 
     // then, that several service calls occurred
-    verify(providerRepo, times(1)).findById(providerId);
-    verify(auditLogSvc, times(1))
+    verify(providerRepo).findById(providerId);
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -826,13 +826,13 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getCustomName()).isNull();
 
-    verify(providerRepo, times(1)).findById(providerId);
-    verify(auditLogSvc, times(1))
+    verify(providerRepo).findById(providerId);
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,
@@ -895,14 +895,14 @@ class SubscriptionServiceTest {
 
     // Assert/verify save results
     var captor = ArgumentCaptor.forClass(CustomerSubscription.class);
-    verify(subscriptionRepo, times(1)).save(captor.capture());
+    verify(subscriptionRepo).save(captor.capture());
     var saved = captor.getValue();
 
     assertThat(saved.getCustomName()).isEqualTo(updatedCustomName);
 
-    verify(subscriptionRepo, times(1)).findByIdAndCustomerId(subscriptionId, customerId);
+    verify(subscriptionRepo).findByIdAndCustomerId(subscriptionId, customerId);
     verifyNoInteractions(providerRepo);
-    verify(auditLogSvc, times(1))
+    verify(auditLogSvc)
         .recordEvent(
             ActorType.CUSTOMER,
             customerId,

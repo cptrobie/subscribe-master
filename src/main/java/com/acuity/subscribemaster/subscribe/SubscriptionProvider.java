@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
@@ -26,6 +27,12 @@ import org.hibernate.annotations.UuidGenerator;
  *
  * <p><b>Category is a snapshot.</b> A subscription copies its provider's {@code category} when it
  * is created. Changing a provider's category later doesn't change subscriptions that already exist.
+ *
+ * <p><b>Optimistic locking.</b> {@code @Version} (NFR-04, as on {@link CustomerSubscription}) makes
+ * a write fail if another transaction changed the row after it was read. An update writes back
+ * every column, so without it a stale update racing a deactivate would silently reactivate the
+ * provider. The losing request gets {@code 409 CONCURRENT_MODIFICATION}. The version is server-side
+ * only: it isn't in {@code ProviderResponse}.
  *
  * <p>See {@code design-docs/provider_catalog_management.md}.
  */
@@ -60,6 +67,8 @@ class SubscriptionProvider {
 
   @Column(name = "deleted_at")
   private Instant deletedAt;
+
+  @Version private int version;
 
   public SubscriptionProvider() {}
 
@@ -120,5 +129,9 @@ class SubscriptionProvider {
 
   public void setDeletedAt(Instant deletedAt) {
     this.deletedAt = deletedAt;
+  }
+
+  public int getVersion() {
+    return version;
   }
 }
