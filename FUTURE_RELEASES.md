@@ -338,10 +338,23 @@ These are rough notes, not requirements: no IDs, no sizes, no waves.
 ## Small parked questions
 
 - **Provider catalog** — **(repo: `provider_catalog_management.md`)**
-  - Can a deactivated provider be reactivated, or must a new one be created?
-  - Should renaming a provider re-check that the name is unique among active
-    providers?
-  - Both are low-stakes and undecided.
+  - ~~Can a deactivated provider be reactivated, or must a new one be
+    created?~~ Settled in `FR-35`: no reactivation; create a new provider with
+    the same name, which the partial unique index allows.
+  - ~~Should renaming a provider re-check that the name is unique among active
+    providers?~~ Settled in `FR-35`: yes, `409 PROVIDER_NAME_TAKEN`.
+  - **Freeze the provider seed** — **(you, 2026-12-10)**
+    - `R__seed_subscription_provider_catalog.sql` is a repeatable migration,
+      so Flyway re-runs it whenever the file changes. Since `FR-35` lets staff
+      rename and deactivate providers, a later edit to the seed would insert a
+      renamed or deactivated seeded provider again under its original name.
+    - Not needed yet: the project is in development, with no real staff
+      editing the catalog, so nothing can be undone.
+    - **Do it before** staff manage the catalog on an environment whose data
+      is kept (`NFR-21` staging, or the temporary prod), or before the seed is
+      next edited, whichever comes first.
+    - Options: move the seed rows into a versioned migration and delete the
+      `R__` file, or keep it with a "frozen, do not edit" header.
 
 ---
 
