@@ -2,6 +2,7 @@ package com.acuity.subscribemaster.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.acuity.subscribemaster.error.ErrorCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -41,8 +42,8 @@ import tools.jackson.databind.JsonNode;
  *       requirement, and the unauthenticated ones carry none. This is the guard for new
  *       controllers: one without {@code @SecurityRequirement} fails here.
  *   <li>Swagger UI's config lists both groups, with customer as the default.
- *   <li>The combined {@code /v3/api-docs} isn't served. It returns 400 {@code MALFORMED_REQUEST}
- *       rather than 404, because {@code GlobalExceptionHandler} maps an unmatched route that way.
+ *   <li>The combined {@code /v3/api-docs} isn't served. It returns 404 {@code ROUTE_NOT_FOUND},
+ *       because {@code GlobalExceptionHandler} maps an unmatched route that way.
  * </ul>
  *
  * <p>No test logs in: the specs are public, and whether a token works on an endpoint is tested by
@@ -214,10 +215,10 @@ public class OpenApiGroupsIT {
   @Test
   void combinedSpec_isNotServed() {
     var response = restTemplate.getForEntity("/v3/api-docs", JsonNode.class);
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
     var body = response.getBody();
     assertThat(body).isNotNull();
-    assertThat(body.path("code").asString()).isEqualTo("MALFORMED_REQUEST");
+    assertThat(body.path("code").asString()).isEqualTo(ErrorCode.ROUTE_NOT_FOUND.name());
   }
 }
