@@ -77,9 +77,10 @@ placed in a later wave.
   - **The seed undoing staff edits.** Repeatable migrations re-run whenever
     their file changes. If the seed changes after staff have renamed or
     deactivated a seeded provider, it inserts that provider again under its
-    original name. Follow-up after `FR-35`: freeze the seed (stop editing
-    it, or move its rows into a versioned migration) now that staff own the
-    catalog.
+    original name. Freezing the seed (stop editing it, or move its rows into
+    a versioned migration) is parked in `FUTURE_RELEASES.md` (2026-12-10):
+    while the project is in development no real staff edit the catalog, so
+    there is nothing to undo yet.
 
 ## Access control: four permissions, all assigned to `admin` for now
 
