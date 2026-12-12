@@ -12,11 +12,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -272,6 +277,76 @@ public class GlobalExceptionHandler {
         request);
   }
 
+  /**
+   * Returns 405 {@code METHOD_NOT_ALLOWED} when the path matches an endpoint but not with this HTTP
+   * method; the {@code Allow} header lists the methods it does support. Logged at WARN without a
+   * stack trace, since it's a client error.
+   */
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ApiError> handleMethodNotSupported(
+      HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+    logger.warn("method {} not supported on {}", request.getMethod(), request.getRequestURI());
+    return body(
+        HttpStatus.METHOD_NOT_ALLOWED,
+        ErrorCode.METHOD_NOT_ALLOWED,
+        "HTTP method " + request.getMethod() + " is not supported for this endpoint.",
+        request,
+        ex.getHeaders());
+  }
+
+  /**
+   * Returns 415 {@code UNSUPPORTED_MEDIA_TYPE} when the request body's {@code Content-Type} is
+   * missing or one the endpoint doesn't consume; the {@code Accept} header lists the types it does.
+   * Logged at WARN without a stack trace, since it's a client error.
+   */
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ApiError> handleMediaTypeNotSupported(
+      HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+    logger.warn(
+        "unsupported content type {} on {} {}",
+        request.getContentType(),
+        request.getMethod(),
+        request.getRequestURI());
+    return body(
+        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+        ex.getContentType() == null
+            ? "Content-Type header is missing; use application/json."
+            : "Content-Type " + ex.getContentType() + " is not supported; use application/json.",
+        request,
+        ex.getHeaders());
+  }
+
+  /**
+   * Returns 406 {@code NOT_ACCEPTABLE} when the request's {@code Accept} header rules out every
+   * type the endpoint produces (in practice, anything that excludes {@code application/json}).
+   * Logged at WARN without a stack trace, since it's a client error.
+   *
+   * <p><b>The body is still an {@link ApiError}, with its content type forced to JSON.</b> The
+   * client has said it won't accept JSON, so a normal response would fail content negotiation a
+   * second time, inside this handler. Setting a concrete {@code Content-Type} on the response makes
+   * Spring write it with that type and skip matching against {@code Accept}. That keeps every error
+   * the same shape, at the cost of sending a type the client didn't ask for; a client that can't
+   * read it still gets the 406 status. The alternative, a 406 with no body, was rejected because it
+   * would make this the one error without a {@code code}.
+   */
+  @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+  public ResponseEntity<ApiError> handleMediaTypeNotAcceptable(HttpServletRequest request) {
+    logger.warn(
+        "unacceptable Accept {} on {} {}",
+        request.getHeader(HttpHeaders.ACCEPT),
+        request.getMethod(),
+        request.getRequestURI());
+    return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            ApiError.of(
+                HttpStatus.NOT_ACCEPTABLE,
+                ErrorCode.NOT_ACCEPTABLE,
+                "This endpoint only produces application/json.",
+                request.getRequestURI()));
+  }
+
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<ApiError> handleAccessDenied(HttpServletRequest request) {
     logger.info("access denied on {} {}", request.getMethod(), request.getRequestURI());
@@ -284,7 +359,17 @@ public class GlobalExceptionHandler {
 
   private static ResponseEntity<ApiError> body(
       HttpStatus status, ErrorCode code, String message, HttpServletRequest request) {
+    return body(status, code, message, request, HttpHeaders.EMPTY);
+  }
+
+  private static ResponseEntity<ApiError> body(
+      HttpStatus status,
+      ErrorCode code,
+      String message,
+      HttpServletRequest request,
+      HttpHeaders headers) {
     return ResponseEntity.status(status)
+        .headers(headers)
         .body(ApiError.of(status, code, message, request.getRequestURI()));
   }
 
