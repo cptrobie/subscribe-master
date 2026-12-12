@@ -420,4 +420,36 @@ public class StaffAuthControllerIT {
     assertThat(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE))
         .contains("invalid_token");
   }
+
+  @Test
+  void staffToken_onUnknownPath_returnsRouteNotFound() {
+    var staffUser = saveStaffUser();
+    var token = jwtIssuer.issueStaff(staffUser.getId()).token();
+    // A real staff user, so authentication passes and the request reaches routing.
+    // Proves the staff chain (ordered first) ends at the same GlobalExceptionHandler.
+    var response = getWithBearer("/api/v1/staff/nonsense", token);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).contains(ErrorCode.ROUTE_NOT_FOUND.name());
+  }
+
+  @Test
+  void customerToken_onUnknownPath_returnsRouteNotFound() {
+    var token = jwtIssuer.issueCustomer(UUID.randomUUID()).token();
+    // Any customer id will do: the customer chain checks the token, not the database.
+    var response = getWithBearer("/api/v1/nonsense", token);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).contains(ErrorCode.ROUTE_NOT_FOUND.name());
+  }
+
+  @Test
+  void noToken_onUnknownPath_returnsUnauthorized() {
+
+    // Security runs before routing: without a token, nobody can tell whether a path exists.
+    var response = restTemplate.getForEntity("/api/v1/nonsense", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(response.getBody()).isNull();
+  }
 }
