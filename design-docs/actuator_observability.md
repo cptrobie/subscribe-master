@@ -99,8 +99,10 @@ New work: ~128h, in four slices:
 **Actuator**
 
 - **Actuator never shares the application port.** It runs on a separate
-  `management.server.port`; `/actuator/*` on the application port returns 404
-  through the existing `GlobalExceptionHandler` path.
+  `management.server.port`; `/actuator/*` on the application port is never
+  served: **401 without a token** (the customer chain authenticates before
+  routing), **404 with a valid token** (`GlobalExceptionHandler`, no matching
+  route).
 - **Actuator has its own security chain.** `SecurityConfig` defines its own
   `SecurityFilterChain`, so Spring Boot's default actuator security backs off and
   actuator would otherwise fall under `anyRequest().authenticated()` (health
@@ -196,7 +198,8 @@ the aggregate (see `NFR-37`) so `/actuator/health` doesn't report DOWN whenever
 Mailpit isn't running.
 
 **Acceptance**
-- `GET /actuator/health` on the application port → 404; on the management port →
+- `GET /actuator/health` on the application port → **404 with a valid customer or
+  staff token, 401 without**; on the management port →
   `{"status":"UP"}` with no details.
 - A valid customer or staff JWT gets no access to any actuator endpoint beyond the
   anonymous ones.
@@ -245,7 +248,8 @@ active profile) and `version` (from build info). Custom metric names are
 values from a fixed set; a `MeterFilter` denies known identifier tag keys
 (customer, subscription, email) and caps `uri` values on `http.server.requests`.
 HTTP server metrics use templated URIs (Spring's default — `/api/v1/subscribe/{id}`;
-unmatched routes tagged `UNKNOWN`). Outbound HTTP calls are only metered when the
+unmatched routes tagged `NOT_FOUND`; Spring's observation convention tags a 404
+with no matching pattern as `NOT_FOUND`, and other unmatched responses as `UNKNOWN`). Outbound HTTP calls are only metered when the
 client is built from Spring's auto-configured `RestClient.Builder` — a client from
 `RestClient.create()` records nothing, so this goes in the checklist.
 
@@ -677,7 +681,7 @@ FR table (columns: ID | Category | Requirement | Source | Status | Notes):
 NFR table (columns: ID | Category | Requirement | Status | Notes):
 
 ```markdown
-| NFR-36 | Observability / Security | Spring Boot Actuator baseline: separate management port, only `health` and `info` exposed, own security chain, no secret-bearing endpoints | ➖ N/A | Application/configuration-level, no schema change. Actuator runs on its own `management.server.port`; `/actuator/*` on the application port is a 404. Because `SecurityConfig` defines its own filter chain, Spring Boot's default actuator security backs off, so a second chain scoped with `EndpointRequest` owns actuator — no customer or staff token grants access. `health` is anonymous and status-only (`show-details: never`); `loggers`/`env`/`configprops`/`beans`/`heapdump`/`threaddump` stay off — people use the staff API (`FR-41`, `FR-42`), never the management port. An integration test checks no exposed endpoint returns a known secret value (`NFR-23`). Adds `ARCHITECTURE.md` §6.6. **Not sourced from `task.pdf`** — adapted from an external observability breakdown; see `actuator_observability.md`. |
+| NFR-36 | Observability / Security | Spring Boot Actuator baseline: separate management port, only `health` and `info` exposed, own security chain, no secret-bearing endpoints | ➖ N/A | Application/configuration-level, no schema change. Actuator runs on its own `management.server.port`; `/actuator/*` on the application port is never served (401 without a token, 404 with one). Because `SecurityConfig` defines its own filter chain, Spring Boot's default actuator security backs off, so a second chain scoped with `EndpointRequest` owns actuator — no customer or staff token grants access. `health` is anonymous and status-only (`show-details: never`); `loggers`/`env`/`configprops`/`beans`/`heapdump`/`threaddump` stay off — people use the staff API (`FR-41`, `FR-42`), never the management port. An integration test checks no exposed endpoint returns a known secret value (`NFR-23`). Adds `ARCHITECTURE.md` §6.6. **Not sourced from `task.pdf`** — adapted from an external observability breakdown; see `actuator_observability.md`. |
 | NFR-37 | Observability / Reliability | Health model: liveness and readiness probes; readiness covers Postgres and Vault, never mail | ➖ N/A | Application/configuration-level. Readiness reflects what no request can be served without (Postgres, Vault); liveness only the application itself. Mail is excluded from both because `FR-30` deliberately succeeds when the verification email can't be sent — a mail outage must not take an instance out of service. Stripe/cbu.uz follow the same rule when they arrive: measured, not readiness. Probe and graceful-shutdown settings also matter to scheduling: a liveness restart mid-job leaves the stale `shedlock` rows §11 warns about. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-38 | Observability / Deployability | Build identity (version, git branch/commit, build time) in `/actuator/info` | ➖ N/A | Build-level: `spring-boot-maven-plugin`'s `build-info` goal plus the git-commit-id plugin with `failOnNoGitDirectory=false`, so a future Docker build without `.git` still builds. Lets anyone confirm which commit an environment is actually running. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-39 | Observability | Application metrics contract: Prometheus registry, common tags (`application`, `environment`, `version`), `subscribemaster.*` naming, bounded tag values | ➖ N/A | Application/configuration-level. **Standing convention** once established: every metric uses fixed-set tag values only (a `MeterFilter` denies identifier tags and caps `uri`), and each domain module records its own metrics through `MeterRegistry` — no shared observability package, to keep Wave 4.5's boundaries. **Amends `NFR-32`:** Prometheus becomes Grafana's second data source alongside PostgreSQL (§6.5's "no separate metrics store" no longer holds). Answers item 3 of `load_testing_open_questions.md`. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
