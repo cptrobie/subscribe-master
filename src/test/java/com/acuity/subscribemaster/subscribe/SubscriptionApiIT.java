@@ -613,8 +613,8 @@ class SubscriptionApiIT {
 
     var response = call(HttpMethod.PUT, BASE + "/", customer, update, ApiError.class);
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(response.getBody().code()).isEqualTo(ErrorCode.MALFORMED_REQUEST.name());
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.ROUTE_NOT_FOUND.name());
     assertThat(response.getBody().message()).isEqualTo("No matching route for this request.");
   }
 

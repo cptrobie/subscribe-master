@@ -217,11 +217,11 @@ public class SubscriptionControllerUpdateTest extends AbstractSubscriptionContro
   }
 
   @Test
-  void rejectedMissingSubscriptionId_returnsMalformedRequest() throws Exception {
+  void rejectedEndpointDoesntExist_returnsRouteNotFound() throws Exception {
 
     mvc.perform(put("/api/v1/subscribe/{id}", "").contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value(ErrorCode.MALFORMED_REQUEST.name()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value(ErrorCode.ROUTE_NOT_FOUND.name()))
         .andExpect(jsonPath("$.message").value("No matching route for this request."));
   }
 

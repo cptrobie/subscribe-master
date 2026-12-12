@@ -251,11 +251,23 @@ public class GlobalExceptionHandler {
         request);
   }
 
+  /**
+   * Returns 404 {@code ROUTE_NOT_FOUND} when no endpoint matches the request's path, for example
+   * {@code /api/v1/nonsense} or {@code PUT /api/v1/subscribe/} with the id left out. Bad input to
+   * an endpoint that does exist, such as malformed JSON or a path variable that isn't a UUID, is
+   * handled elsewhere and stays 400 {@code MALFORMED_REQUEST}. {@code ROUTE_NOT_FOUND} is kept
+   * separate from {@code NOT_FOUND}, which means the endpoint exists but the record doesn't.
+   *
+   * <p>This handler is reached only because {@code spring.web.resources.add-mappings} is {@code
+   * false}; otherwise the static-resource handler would claim unmatched paths. Security runs before
+   * routing, so a request without a token to a path outside the public prefixes gets a 401 and
+   * never reaches this handler, whether the path exists or not.
+   */
   @ExceptionHandler(NoHandlerFoundException.class)
   public ResponseEntity<ApiError> handleNoHandlerFound(HttpServletRequest request) {
     return body(
-        HttpStatus.BAD_REQUEST,
-        ErrorCode.MALFORMED_REQUEST,
+        HttpStatus.NOT_FOUND,
+        ErrorCode.ROUTE_NOT_FOUND,
         "No matching route for this request.",
         request);
   }
