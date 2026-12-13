@@ -10,7 +10,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Login response body. On success, the token is provided in the Response body. */
+/**
+ * A customer subscription as returned by the customer subscription endpoints ({@code
+ * /api/v1/subscribe}): create, update, get, list and the pause, resume and cancel transitions.
+ */
 @Schema(name = "SubscriptionResponse")
 public record SubscriptionResponse(
     UUID id,

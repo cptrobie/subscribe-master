@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
 
     # No manually-configured Postgres/Vault services here — deliberately.
-    # SubscribeMasterApplicationIT provisions its own throwaway Postgres
-    # and Vault via Testcontainers, and GitHub's ubuntu-latest runners
+    # Every *IT provisions its own throwaway Postgres, and Vault where it
+    # needs one, via Testcontainers, and GitHub's ubuntu-latest runners
     # have Docker pre-installed, so Testcontainers works natively with
     # zero extra setup. Running manually-configured services *and*
     # Testcontainers together would just be two overlapping sets of
@@ -33,19 +33,17 @@ jobs:
 
       - name: Build and run all tests (unit + integration)
         # mvn verify runs the full lifecycle proven locally: Surefire runs
-        # every unit test (AuthServiceTest, etc. — no infrastructure
-        # needed), then Failsafe runs SubscribeMasterApplicationIT and
-        # AuthControllerIT during integration-test/verify — both provision
-        # their own Postgres (and, for SubscribeMasterApplicationIT, Vault
-        # too) via Testcontainers, migrate the schema with Flyway, and
-        # validate it with Hibernate. Same command, same result as running
-        # it locally — nothing CI-specific needed.
+        # every unit test (*Test — no infrastructure needed), then Failsafe
+        # runs every *IT during integration-test/verify. Each IT provisions
+        # its own Postgres (and Vault where needed) via Testcontainers, and
+        # each @SpringBootTest IT boots the application context, so Flyway
+        # migrates the schema and Hibernate validates it. Same command, same
+        # result as running it locally — nothing CI-specific needed.
         #
         # SubscribeMasterApplicationTests (an infra-free smoke test) was
         # deleted once real JPA-repository-backed beans entered the
         # application's core wiring, making "full context, zero database"
-        # structurally impossible — SubscribeMasterApplicationIT is now
-        # the sole context-boot verification.
+        # structurally impossible.
         run: ./mvnw -B verify
 
       - name: Upload merged coverage report

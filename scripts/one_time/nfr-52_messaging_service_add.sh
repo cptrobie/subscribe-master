@@ -17,8 +17,9 @@ set -euo pipefail
 # Wave placement (decided 2026-12-08, IMPLEMENTATION_BACKLOG.md):
 #   Wave 4.6: NFR-52 (after Wave 4.5, before Wave 5.5)
 #
-# STATUS: not yet run. After running, record the issue number here and
-# mark it ALREADY RUN, as fr-50_ai_assistant_add.sh does.
+# STATUS: ⚠️ ALREADY RUN — 2026-12-08. Re-running WILL create a duplicate
+# issue. Created:
+#   #177 NFR-52 (and the wave-4.6 label)
 #
 # Usage (from inside the cloned repo, gh authenticated):
 #   bash scripts/one_time/nfr-52_messaging_service_add.sh

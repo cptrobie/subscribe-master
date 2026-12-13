@@ -92,7 +92,10 @@ public class CredentialChecker {
    * Checks the credentials and applies the lockout, committing the attempt's outcome before
    * returning or throwing.
    *
-   * @param email the email the caller claims; matched case-insensitively (citext)
+   * @param email the email the caller claims, already normalized (stripped, lowercased) by the
+   *     request DTO; matched exactly, since a {@code citext} column still compares a {@code
+   *     varchar} parameter case-sensitively (see {@link
+   *     com.acuity.subscribemaster.staff.StaffUserRepository}'s class Javadoc)
    * @param password the raw password to check against the stored hash
    * @param ipAddress the caller's IP, recorded on the ACCOUNT_LOCKED audit entry
    * @return the customer's id, for the caller to reload the customer in its own transaction -- the

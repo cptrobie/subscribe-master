@@ -170,12 +170,4 @@ public class AuthService {
         ipAddress);
     return new AccountAlreadyExistsException();
   }
-
-  /*
-  private UserAlreadyExistsException duplicateEmailRaceLost(String ipAddress) {
-    auditLogService.recordEvent(
-        "system", SYSTEM_ACTOR_ID, "REGISTRATION_REJECTED", "customers", null, ipAddress);
-    return new UserAlreadyExistsException();
-  }
-   */
 }

@@ -37,8 +37,9 @@ public final class Tokens {
    * persisted. A fast hash is deliberate here, not a weakness: unlike a password (a low-entropy,
    * human-chosen secret BCrypt is designed to slow down brute-force guessing of), a token from
    * {@link #generate()} is already a high-entropy random value nobody is brute-force-guessing
-   * regardless of hash speed — and this hash runs on every authenticated request, not once per
-   * login, so BCrypt's deliberate slowness would add real, unnecessary latency at that frequency.
+   * regardless of hash speed. This hash runs every time a token is issued or looked up (email
+   * verification links today; refresh and password-reset tokens later), which is frequent enough
+   * that BCrypt's deliberate slowness would add real, unnecessary latency.
    */
   public static String hash(String rawToken) {
     try {
