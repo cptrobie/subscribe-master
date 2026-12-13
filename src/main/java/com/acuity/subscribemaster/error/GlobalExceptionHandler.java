@@ -39,6 +39,13 @@ import org.springframework.web.servlet.NoHandlerFoundException;
  * controller call, so it reaches this class rather than Spring Security's filters. {@link
  * #handleAccessDenied} turns it into a 403 {@code ACCESS_DENIED}; without it, the denial would fall
  * through to the 500.
+ *
+ * <p>Spring MVC's client errors each have their own handler: no matching route (404 {@code
+ * ROUTE_NOT_FOUND}), a method the endpoint doesn't map (405 {@code METHOD_NOT_ALLOWED}), an
+ * unsupported {@code Content-Type} (415 {@code UNSUPPORTED_MEDIA_TYPE}) and an {@code Accept} the
+ * endpoint can't satisfy (406 {@code NOT_ACCEPTABLE}). The last three log at WARN without a stack
+ * trace, since they're the client's mistake, not a server fault. Only unexpected exceptions reach
+ * the catch-all and log at ERROR.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
