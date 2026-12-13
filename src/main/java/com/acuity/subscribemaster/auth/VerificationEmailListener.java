@@ -43,11 +43,11 @@ import org.springframework.web.util.UriComponentsBuilder;
  * <p>{@code EMAIL_VERIFICATION_SENT} is audited only after a successful send, so {@code audit_logs}
  * records emails that actually went out. A caught delivery failure records {@code
  * EMAIL_VERIFICATION_SEND_FAILED} instead, attributed the same way, so a failed send can be told
- * apart from one not yet attempted. The SMTP cause stays in the log warning only, since {@code
- * audit_logs} has no detail column; the warning is logged before the audit write, so the cause
- * survives even if that write fails. The link's base URL, product name and validity window all come
- * from config ({@link EmailVerificationProperties}, {@link BrandingProperties}); the window is
- * stated in whole hours, so a sub-hour {@code token-ttl} would read as "0 hours".
+ * apart from one not yet attempted. The SMTP cause is kept in the log warning, not the audit row;
+ * the warning is logged before the audit write, so the cause survives even if that write fails. The
+ * link's base URL, product name and validity window all come from config ({@link
+ * EmailVerificationProperties}, {@link BrandingProperties}); the window is stated in whole hours,
+ * so a sub-hour {@code token-ttl} would read as "0 hours".
  */
 @Component
 public class VerificationEmailListener {
