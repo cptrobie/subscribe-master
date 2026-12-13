@@ -216,7 +216,17 @@ Mailpit isn't running.
 Enables the liveness and readiness probe groups. Readiness includes the
 readiness state, `db` and Spring Cloud Vault's health contributor (confirm its
 registered name during implementation); liveness includes only the liveness
-state. Mail excluded from both groups. Considers `server.shutdown: graceful`
+state. Mail excluded from both groups.
+
+Once the groups exist, turn the mail health contributor back on
+(`management.health.mail.enabled: true`) in the staging and prod profiles,
+optionally leaving it off in `application-dev.yaml`. `NFR-36` turns it off only
+because, until then, a mail outage would make the single aggregate status DOWN.
+With mail outside both probe groups it can no longer take an instance out of
+service. `show-details` stays `never` on the management port in every
+environment; staff see mail's component status through `FR-41`.
+
+Considers `server.shutdown: graceful`
 alongside the probes — a liveness restart in the middle of a scheduled job is how
 the stale `shedlock` rows in §11 happen, so probe settings belong in the
 scheduling discussion too, not only deployment. Graceful shutdown also gives

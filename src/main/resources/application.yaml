@@ -109,6 +109,42 @@ app:
       base-backoff: PT2H      # ISO-8601 duration: 2 hours
       backoff-multiplier: 2.0
 
+# Actuator (NFR-36). Design and rules: design-docs/actuator_observability.md.
+# The management port serves probes and, later, the metrics scraper; people
+# never use it. Staff view status and change log levels through the staff API,
+# so every change is attributed to a named person.
+management:
+  server:
+    # Actuator never shares the application port (8080). /actuator/* on the
+    # app port is never served: 401 without a token, 404 with one.
+    # @SpringBootTest RANDOM_PORT tests get a random management port as well.
+    port: 8081
+  endpoint:
+    health:
+      # Status only. health is anonymous, so component details would be
+      # visible to anyone who can reach the port. Staff see component status
+      # through FR-41's staff status endpoint instead.
+      show-details: never
+  endpoints:
+    jmx:
+      exposure:
+        # Quoted: an unquoted * starts a YAML alias and fails to parse.
+        exclude: "*"
+    web:
+      exposure:
+        # An allowlist: anything not named here isn't reachable over HTTP.
+        # NFR-39 adds prometheus. loggers, env, configprops, beans, heapdump,
+        # threaddump and metrics stay unexposed.
+        include:
+          - health
+          - info
+  health:
+    mail:
+      # Off until NFR-37's liveness/readiness groups exist. Until then a mail
+      # outage would turn the single aggregate status DOWN and take a healthy
+      # instance out of service, though FR-30 deliberately works without mail.
+      enabled: false
+
 # spring.profiles.active is intentionally not set here — provide it externally
 # per environment (SPRING_PROFILES_ACTIVE env var, or compose.yaml's
 # app service once that exists), not hardcoded in a committed file.
