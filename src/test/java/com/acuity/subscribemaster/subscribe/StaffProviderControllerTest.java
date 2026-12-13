@@ -8,11 +8,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.acuity.subscribemaster.error.ErrorCode;
 import com.acuity.subscribemaster.error.GlobalExceptionHandler;
@@ -26,8 +26,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -320,10 +320,26 @@ public class StaffProviderControllerTest {
   }
 
   @Test
-  @Disabled("Pending ISSUE: GlobalExceptionHandler maps 415/405 to 500")
   void rejected_unsupportedContentTypeOnCreate_returnsUnsupportedMediaType() throws Exception {
     mvc.perform(post("/api/v1/staff/providers").contentType(MediaType.TEXT_PLAIN))
-        .andExpect(status().isUnsupportedMediaType());
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(jsonPath("$.code").value(ErrorCode.UNSUPPORTED_MEDIA_TYPE.name()));
+
+    verifyNoInteractions(providerCatalogService);
+  }
+
+  /**
+   * Accept is checked when the handler is chosen, before the body is read, so no body is needed.
+   * The JSON code assertion confirms GlobalExceptionHandler's forced-JSON 406 body works.
+   */
+  @Test
+  void rejected_invalidAcceptOnCreate_returnsNotAcceptableMediaType() throws Exception {
+    mvc.perform(
+            post("/api/v1/staff/providers")
+                .accept(MediaType.TEXT_PLAIN)
+                .contentType(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotAcceptable())
+        .andExpect(jsonPath("$.code").value(ErrorCode.NOT_ACCEPTABLE.name()));
 
     verifyNoInteractions(providerCatalogService);
   }
@@ -486,12 +502,37 @@ public class StaffProviderControllerTest {
   }
 
   @Test
-  @Disabled("Pending ISSUE: GlobalExceptionHandler maps 415/405 to 500")
   void rejected_unsupportedContentTypeOnUpdate_returnsUnsupportedMediaType() throws Exception {
     var providerId = UUID.randomUUID();
 
     mvc.perform(put("/api/v1/staff/providers/{id}", providerId).contentType(MediaType.TEXT_PLAIN))
-        .andExpect(status().isUnsupportedMediaType());
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(jsonPath("$.code").value(ErrorCode.UNSUPPORTED_MEDIA_TYPE.name()));
+
+    verifyNoInteractions(providerCatalogService);
+  }
+
+  /** The update twin of {@link #rejected_invalidAcceptOnCreate_returnsNotAcceptableMediaType}. */
+  @Test
+  void rejected_invalidAcceptOnUpdate_returnsNotAcceptableMediaType() throws Exception {
+    var providerId = UUID.randomUUID();
+
+    mvc.perform(
+            put("/api/v1/staff/providers/{id}", providerId)
+                .accept(MediaType.TEXT_PLAIN)
+                .contentType(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotAcceptable())
+        .andExpect(jsonPath("$.code").value(ErrorCode.NOT_ACCEPTABLE.name()));
+
+    verifyNoInteractions(providerCatalogService);
+  }
+
+  @Test
+  void rejected_unsupportedMethodOnUpdatePath_returnsMethodNotAllowed() throws Exception {
+    mvc.perform(delete("/api/v1/staff/providers/{id}", UUID.randomUUID()))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.code").value(ErrorCode.METHOD_NOT_ALLOWED.name()))
+        .andExpect(header().string(HttpHeaders.ALLOW, containsString("PUT")));
 
     verifyNoInteractions(providerCatalogService);
   }

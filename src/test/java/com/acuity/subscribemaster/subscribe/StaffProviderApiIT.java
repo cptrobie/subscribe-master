@@ -7,6 +7,7 @@ import com.acuity.subscribemaster.auditlog.ActorType;
 import com.acuity.subscribemaster.auditlog.AuditAction;
 import com.acuity.subscribemaster.auditlog.AuditLogRepository;
 import com.acuity.subscribemaster.error.ApiError;
+import com.acuity.subscribemaster.error.ErrorCode;
 import com.acuity.subscribemaster.staff.RoleRepository;
 import com.acuity.subscribemaster.staff.StaffUser;
 import com.acuity.subscribemaster.staff.StaffUserRepository;
@@ -636,5 +637,36 @@ class StaffProviderApiIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(providerRepo.findById(created.id()).orElseThrow().getDeletedAt()).isNull();
+  }
+
+  // Spring MVC client errors (#179)
+
+  @Test
+  void providerPath_deleteMethod_returns405WithAllowHeader() {
+    var token = loginForToken(saveStaffUser("admin"));
+
+    var response =
+        exchange(
+            HttpMethod.DELETE, PROVIDERS + "/" + UUID.randomUUID(), token, null, ApiError.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.METHOD_NOT_ALLOWED.name());
+    assertThat(response.getHeaders().getAllow()).contains(HttpMethod.PUT);
+  }
+
+  @Test
+  void create_textPlainBody_returns415() {
+    var token = loginForToken(saveStaffUser("admin"));
+    // Built by hand: the exchange helper always sends application/json when there's a body.
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.setContentType(MediaType.TEXT_PLAIN);
+
+    var response =
+        restTemplate.exchange(
+            PROVIDERS, HttpMethod.POST, new HttpEntity<>("Netflix", headers), ApiError.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.UNSUPPORTED_MEDIA_TYPE.name());
   }
 }
