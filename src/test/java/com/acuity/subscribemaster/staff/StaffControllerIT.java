@@ -185,6 +185,7 @@ public class StaffControllerIT {
     var response = restTemplate.getForEntity("/api/v1/staff/me", String.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 
   @Test
@@ -203,5 +204,6 @@ public class StaffControllerIT {
     assertThat(afterDeactivation.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(afterDeactivation.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE))
         .contains("invalid_token");
+    assertThat(afterDeactivation.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 }

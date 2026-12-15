@@ -592,6 +592,7 @@ class SubscriptionApiIT {
     var response = restTemplate.getForEntity(BASE, String.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 
   @Test

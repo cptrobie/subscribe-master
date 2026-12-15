@@ -198,7 +198,7 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 | Wave | Hours | | Wave | Hours |
 |---|---|---|---|---|
 | 1 (complete) | 92 | | 6 | 72 |
-| 2 | 64 | | 7 | 60 |
+| 2 | 68 | | 7 | 60 |
 | 4 | 40 | | 8 | 76 |
 | 4.5 | 72 | | 9 | 76 |
 | 4.6 | 24 | | 10 | 64 |
@@ -300,7 +300,7 @@ Example of a paused wave with an optional resumption note:
 
 **Rationale:** depends on Wave 1 existing. Needed before Wave 9 (statistics), since admin-only statistics require role checks to exist first. Also carries the platform pieces that must exist before Wave 4.5: audit `details` (`NFR-41`) and the Actuator baseline (`NFR-36`/`NFR-38`). See `actuator_observability.md`.
 
-**Rebalanced 2026-10-23** (see "Wave sizing"): two-factor authentication and the customer's contact preferences (`FR-36`, `FR-33`, `FR-34`) moved to Wave 5.5. `NFR-41`, `NFR-36` and `NFR-38` were added. Order within this wave: `NFR-41` → `FR-06` → `NFR-46` → `FR-35` → `NFR-02` (#178) → `NFR-02` (#179) → `Chore` (#181) → `NFR-36` → `NFR-38`. About 64h. On 2026-11-12, `NFR-46` (S) was added and `FR-05` moved to Wave 5.7. On 2026-12-12, `NFR-02` (#179, S) was added, taking it from 60h to 64h.
+**Rebalanced 2026-10-23** (see "Wave sizing"): two-factor authentication and the customer's contact preferences (`FR-36`, `FR-33`, `FR-34`) moved to Wave 5.5. `NFR-41`, `NFR-36` and `NFR-38` were added. Order within this wave: `NFR-41` → `FR-06` → `NFR-46` → `FR-35` → `NFR-02` (#178) → `NFR-02` (#179) → `Chore` (#181) → `NFR-36` → `FR-06` (#187) → `NFR-38`. About 68h. On 2026-11-12, `NFR-46` (S) was added and `FR-05` moved to Wave 5.7. On 2026-12-12, `NFR-02` (#179, S) was added, taking it from 60h to 64h. On 2026-12-15, `FR-06` (#187, S) was added, taking it to 68h.
 
 - `[NFR-41] audit_logs.details column (what changed, old → new)` — **[S]** — no dependencies; **first in this wave**, so `FR-06`'s and `FR-35`'s audit rows record old → new values from the start, and `NFR-28` (Wave 4.5) designs audit events with `details` once. Amends `NFR-17`. See `actuator_observability.md`.
 - `[FR-06] Role-based access control (staff roles/permissions)` — **[L]** *(revised from [M] — the original estimate covered "add role checks" in the abstract; the actual scope is staff login, staff JWT issuance, loading a staff user's permissions into the security context, and the Spring Security wiring to enforce them, none of which existed before it. See `staff_authorization_design.md` for the full design, including why this is a cross-cutting blocker beyond just this wave — `FR-28` (Wave 7) also depends on it.)*
@@ -310,6 +310,7 @@ Example of a paused wave with an optional resumption note:
 - `[NFR-02] Return 405/415/406 for wrong method, content type or Accept instead of 500` (#179) — **[S]** — after #178 and before `NFR-36`; both change `GlobalExceptionHandler`, so they go one after the other. A wrong method, an unsupported `Content-Type` or an unsatisfiable `Accept` on a real endpoint returns 405 `METHOD_NOT_ALLOWED` (with `Allow`), 415 `UNSUPPORTED_MEDIA_TYPE` or 406 `NOT_ACCEPTABLE`, logged at WARN, instead of a 500 at ERROR. Re-enables the two `@Disabled` 415 tests `FR-35` left in `StaffProviderControllerTest`. Added 2026-12-12.
 - `[Chore] Fix stale Javadoc, CI workflow and one-time script comments (comments only)` (#181) — **[S]** — no behaviour change: seven stale or wrong comments found while reviewing the codebase for the technical deck. Must land before `FR-30`'s SMTP timeouts (#180), which edits the same `VerificationEmailListener` Javadoc. Added 2026-12-13.
 - `[NFR-36] Actuator baseline (management port, health + info only, separate security chain)` — **[M]** — no dependencies; after `FR-35`, so the actuator security chain is added beside `FR-06`'s staff chain in the same wave. Makes Spring Modulith's actuator endpoint available for Wave 4.5. See `actuator_observability.md`. Built on port 8081 with a third security chain that owns the whole management port (403 for everything but `health`/`info`, stateless, no resource server); `ActuatorIT` covers both ports and the no-secrets check. The acceptance wording was corrected on 2026-12-15: a staff token on the application port gets 401 `invalid_token`, not 404, because the customer chain refuses its audience. See `ARCHITECTURE.md` §6.6.
+- `[FR-06] Make the staff and customer security chains stateless (no JSESSIONID on refused requests)` (#187) — **[S]** — right after `NFR-36`, which found it: the staff and customer chains created an HTTP session, and set a `JSESSIONID` cookie, on every refused request, because Spring Security saves a refused request for a login that never comes in this API. Both chains become `SessionCreationPolicy.STATELESS`, as `NFR-36`'s actuator chain already is; ITs assert no `Set-Cookie` on every refusal path. Added 2026-12-15.
 - `[NFR-38] Build identity in /actuator/info` — **[S]** — depends on `NFR-36`.
 
 ## Wave 3 — Subscription management core ✅ Complete (verified via CI)
