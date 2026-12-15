@@ -83,7 +83,10 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
  * <ul>
  *   <li>No session and no CSRF, in any chain: the API uses no cookies, and a browser never adds an
  *       {@code Authorization: Bearer} header on its own, so CSRF is disabled rather than
- *       configured. Each chain builds its own filters, so each disables it.
+ *       configured. Each chain builds its own filters, so each disables it. Each chain is also
+ *       explicitly {@code SessionCreationPolicy.STATELESS}: without it, Spring Security saves a
+ *       refused request in a new HTTP session, for a login that never comes here, so every 401 or
+ *       403 would leave a session behind and set a {@code JSESSIONID} cookie (#187).
  *   <li>No Actuator endpoint beyond {@code health} and {@code info}, and no login of any kind on
  *       the management port. NFR-39 adds {@code prometheus}, with its own rule in the actuator
  *       chain.
@@ -161,6 +164,8 @@ public class SecurityConfig {
                     jwt ->
                         jwt.decoder(audienceDecoder(JwtAudiences.STAFF))
                             .jwtAuthenticationConverter(staffConverter)))
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .csrf(csrf -> csrf.disable());
     return http.build();
   }
@@ -177,6 +182,8 @@ public class SecurityConfig {
                     .authenticated())
         .oauth2ResourceServer(
             oauth2 -> oauth2.jwt(jwt -> jwt.decoder(audienceDecoder(JwtAudiences.CUSTOMER))))
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .csrf(csrf -> csrf.disable());
 
     return http.build();

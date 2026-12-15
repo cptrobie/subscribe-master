@@ -297,6 +297,7 @@ public class ActuatorIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(response.getHeaders().get(HttpHeaders.WWW_AUTHENTICATE)).isNotNull();
+    assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 
   @Test
@@ -321,6 +322,7 @@ public class ActuatorIT {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE))
         .contains("invalid_token");
+    assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 
   // Secrets section

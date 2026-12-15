@@ -218,7 +218,7 @@ When adding a new feature that generates some kind of loggable event, three ques
 | `GET :8081/actuator/health` | 200, `status` only (`show-details: never`): `{"groups":["liveness","readiness"],"status":"UP"}` |
 | `GET :8081/actuator/info` | 200 (`{}` until `NFR-38` adds build identity) |
 | Any other path on 8081, exposed or not, with or without a token | 403, no challenge, no session cookie |
-| `GET :8080/actuator/*` | Never served: 401 without a token, 404 `ROUTE_NOT_FOUND` with a customer token, 401 `invalid_token` with a staff token |
+| `GET :8080/actuator/*` | Never served: 401 without a token, 404 `ROUTE_NOT_FOUND` with a customer token, 401 `invalid_token` with a staff token; no session cookie in any case (#187) |
 
 **The security chain.** `SecurityConfig` has three chains. The actuator chain is `@Order(0)` and matches every request the management server serves, whatever the path, so it owns port 8081 outright and the JWT chains never see a management-port request. It permits `health` and `info`, denies everything else, has no OAuth2 resource server (a bearer token is ignored there, not checked) and is stateless. Matching with `EndpointRequest.toAnyEndpoint()` alone was tried and isn't enough: it matches only *exposed* endpoints, so `/actuator/env` fell through to the customer chain and was answered as a JWT request, with a session cookie. On 8080, `/actuator/*` isn't under `/api/v1/staff/**`, so the customer chain handles it; it accepts only `customer-api` tokens, which is why a staff token gets 401 there, not 404.
 
