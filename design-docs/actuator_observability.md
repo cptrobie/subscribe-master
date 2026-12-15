@@ -99,16 +99,25 @@ New work: ~128h, in four slices:
 **Actuator**
 
 - **Actuator never shares the application port.** It runs on a separate
-  `management.server.port`; `/actuator/*` on the application port is never
-  served: **401 without a token** (the customer chain authenticates before
-  routing), **404 with a valid token** (`GlobalExceptionHandler`, no matching
-  route).
-- **Actuator has its own security chain.** `SecurityConfig` defines its own
-  `SecurityFilterChain`, so Spring Boot's default actuator security backs off and
-  actuator would otherwise fall under `anyRequest().authenticated()` (health
-  returning 401). A third chain, scoped with `EndpointRequest`, owns actuator,
-  alongside `FR-06`'s staff and customer chains.
-  A customer or staff JWT grants no actuator access.
+  `management.server.port` (8081); `/actuator/*` on the application port is
+  never served. There, the customer chain handles it, because the path isn't
+  under `/api/v1/staff/**`: **401 without a token** (the chain authenticates
+  before routing), **404 `ROUTE_NOT_FOUND` with a valid customer token**
+  (`GlobalExceptionHandler`, no matching route), and **401 `invalid_token` with
+  a staff token** (the customer chain accepts only the `customer-api` audience,
+  so a staff token never reaches routing).
+- **Actuator has its own security chain, and it owns the whole management
+  port.** `SecurityConfig` defines its own `SecurityFilterChain`, so Spring
+  Boot's default actuator security backs off and actuator would otherwise fall
+  under `anyRequest().authenticated()` (health returning 401). A third chain,
+  ordered first, matches **every request the management server serves**,
+  whatever the path, alongside `FR-06`'s staff and customer chains.
+  `EndpointRequest.toAnyEndpoint()` alone isn't enough: it matches only
+  *exposed* endpoints, so `/actuator/env` or a made-up path on the management
+  port would fall through to the customer chain and be handled as a JWT
+  request. The chain permits `health` and `info`, denies everything else (403),
+  has no resource server, and is stateless. A customer or staff JWT grants no
+  actuator access; it's ignored there, not rejected.
 - **Exposure is an allowlist.** `NFR-36` exposes exactly `health` and `info`;
   `NFR-39` adds `prometheus`. `loggers`, `env`, `configprops`, `beans`,
   `heapdump`, `threaddump` and `metrics` are not exposed over HTTP. JMX exposure
@@ -188,19 +197,33 @@ New work: ~128h, in four slices:
 
 ### `NFR-36` — Actuator baseline
 
-Adds `spring-boot-starter-actuator`. Management port configured (random in tests;
-Spring Boot's random-port test support covers the management port too — verify).
-Exposure exactly `health`, `info`; JMX exposure excluded. New
-`SecurityFilterChain` for actuator (ordered before the application chain,
-`EndpointRequest.toAnyEndpoint()`), `health` and `info` permitted anonymously.
-`show-details: never`. The mail health contributor is disabled or excluded from
-the aggregate (see `NFR-37`) so `/actuator/health` doesn't report DOWN whenever
-Mailpit isn't running.
+Adds `spring-boot-starter-actuator`. Management port 8081, in the shared
+`application.yaml`. In tests, `@SpringBootTest(RANDOM_PORT)` randomizes the
+management port too (verified: `ActuatorIT` reads it with
+`@LocalManagementPort`). Exposure exactly `health`, `info`; JMX exposure
+excluded. New `SecurityFilterChain` for actuator at `@Order(0)`, matching every
+request served by the management server (see "Core rules" for why not
+`EndpointRequest.toAnyEndpoint()`), with `health` and `info` permitted
+anonymously, everything else `denyAll()`, no resource server and
+`SessionCreationPolicy.STATELESS`, so a 403 sets no `JSESSIONID`.
+`show-details: never`. The mail health contributor is disabled
+(`management.health.mail.enabled: false`, see `NFR-37`) so `/actuator/health`
+doesn't report DOWN whenever Mailpit isn't running.
+
+Spring Boot 4 enables the liveness and readiness groups by default, so the health
+body is `{"groups":["liveness","readiness"],"status":"UP"}`. The group names are
+not details; tests assert `status` and the absence of `components` and `details`,
+not an exact body.
 
 **Acceptance**
-- `GET /actuator/health` on the application port → **404 with a valid customer or
-  staff token, 401 without**; on the management port →
-  `{"status":"UP"}` with no details.
+- `GET /actuator/health` on the application port → **401 without a token, 404
+  `ROUTE_NOT_FOUND` with a valid customer token, 401 `invalid_token` with a valid
+  staff token**; on the management port → `status` `UP` with no `components` or
+  `details`. *(Corrected 2026-12-15: the earlier wording, "404 with a valid
+  customer or staff token", held only for the customer token. The intent, never
+  served on the application port, is unchanged.)*
+- Every other path on the management port, exposed or not, is 403 with no
+  `WWW-Authenticate` challenge and no `Set-Cookie`.
 - A valid customer or staff JWT gets no access to any actuator endpoint beyond the
   anonymous ones.
 - Exposure lists exactly `health`, `info`; JMX exposure excluded.
@@ -213,10 +236,12 @@ Mailpit isn't running.
 
 ### `NFR-37` — Health model
 
-Enables the liveness and readiness probe groups. Readiness includes the
-readiness state, `db` and Spring Cloud Vault's health contributor (confirm its
-registered name during implementation); liveness includes only the liveness
-state. Mail excluded from both groups.
+Configures the liveness and readiness probe groups. Spring Boot 4 already
+enables them by default (found during `NFR-36`), but with only the liveness and
+readiness states in them; this requirement sets their members. Readiness
+includes the readiness state, `db` and Spring Cloud Vault's health contributor
+(confirm its registered name during implementation); liveness includes only the
+liveness state. Mail excluded from both groups.
 
 Once the groups exist, turn the mail health contributor back on
 (`management.health.mail.enabled: true`) in the staging and prod profiles,
@@ -691,7 +716,7 @@ FR table (columns: ID | Category | Requirement | Source | Status | Notes):
 NFR table (columns: ID | Category | Requirement | Status | Notes):
 
 ```markdown
-| NFR-36 | Observability / Security | Spring Boot Actuator baseline: separate management port, only `health` and `info` exposed, own security chain, no secret-bearing endpoints | ➖ N/A | Application/configuration-level, no schema change. Actuator runs on its own `management.server.port`; `/actuator/*` on the application port is never served (401 without a token, 404 with one). Because `SecurityConfig` defines its own filter chain, Spring Boot's default actuator security backs off, so a second chain scoped with `EndpointRequest` owns actuator — no customer or staff token grants access. `health` is anonymous and status-only (`show-details: never`); `loggers`/`env`/`configprops`/`beans`/`heapdump`/`threaddump` stay off — people use the staff API (`FR-41`, `FR-42`), never the management port. An integration test checks no exposed endpoint returns a known secret value (`NFR-23`). Adds `ARCHITECTURE.md` §6.6. **Not sourced from `task.pdf`** — adapted from an external observability breakdown; see `actuator_observability.md`. |
+| NFR-36 | Observability / Security | Spring Boot Actuator baseline: separate management port, only `health` and `info` exposed, own security chain, no secret-bearing endpoints | ➖ N/A | Application/configuration-level, no schema change. Actuator runs on its own `management.server.port` (8081); `/actuator/*` on the application port is never served (401 without a token, 404 `ROUTE_NOT_FOUND` with a customer token, 401 `invalid_token` with a staff token, whose audience the customer chain refuses). Because `SecurityConfig` defines its own filter chains, Spring Boot's default actuator security backs off, so a third chain, ordered first, owns every request on the management port: `health` and `info` anonymous, everything else 403, stateless, no resource server — no customer or staff token grants access. `health` is anonymous and status-only (`show-details: never`); `loggers`/`env`/`configprops`/`beans`/`heapdump`/`threaddump` stay off — people use the staff API (`FR-41`, `FR-42`), never the management port. An integration test checks no exposed endpoint returns a known secret value (`NFR-23`). Adds `ARCHITECTURE.md` §6.6. **Not sourced from `task.pdf`** — adapted from an external observability breakdown; see `actuator_observability.md`. |
 | NFR-37 | Observability / Reliability | Health model: liveness and readiness probes; readiness covers Postgres and Vault, never mail | ➖ N/A | Application/configuration-level. Readiness reflects what no request can be served without (Postgres, Vault); liveness only the application itself. Mail is excluded from both because `FR-30` deliberately succeeds when the verification email can't be sent — a mail outage must not take an instance out of service. Stripe/cbu.uz follow the same rule when they arrive: measured, not readiness. Probe and graceful-shutdown settings also matter to scheduling: a liveness restart mid-job leaves the stale `shedlock` rows §11 warns about. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-38 | Observability / Deployability | Build identity (version, git branch/commit, build time) in `/actuator/info` | ➖ N/A | Build-level: `spring-boot-maven-plugin`'s `build-info` goal plus the git-commit-id plugin with `failOnNoGitDirectory=false`, so a future Docker build without `.git` still builds. Lets anyone confirm which commit an environment is actually running. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-39 | Observability | Application metrics contract: Prometheus registry, common tags (`application`, `environment`, `version`), `subscribemaster.*` naming, bounded tag values | ➖ N/A | Application/configuration-level. **Standing convention** once established: every metric uses fixed-set tag values only (a `MeterFilter` denies identifier tags and caps `uri`), and each domain module records its own metrics through `MeterRegistry` — no shared observability package, to keep Wave 4.5's boundaries. **Amends `NFR-32`:** Prometheus becomes Grafana's second data source alongside PostgreSQL (§6.5's "no separate metrics store" no longer holds). Answers item 3 of `load_testing_open_questions.md`. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |

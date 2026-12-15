@@ -209,6 +209,27 @@ When adding a new feature that generates some kind of loggable event, three ques
 
 **For ops:** once `NFR-32` lands, §11's conditions should be read as "which dashboard/alert to check," not "which query to write by hand" — if you find yourself manually querying Postgres for something on that list, that's a sign the corresponding dashboard/alert is missing or broken, not that this document expects manual querying as normal practice.
 
+### 6.6 Actuator: a separate management port for probes and scrapers, not for people
+
+`NFR-36` adds Spring Boot Actuator on its own port, **8081** (`management.server.port` in `application.yaml`), apart from the API on 8080. Only two endpoints are exposed, `health` and `info`, both anonymous; JMX exposure is off. `NFR-39` will add `prometheus`. Full design: `design-docs/actuator_observability.md`.
+
+| Request | Result |
+|---|---|
+| `GET :8081/actuator/health` | 200, `status` only (`show-details: never`): `{"groups":["liveness","readiness"],"status":"UP"}` |
+| `GET :8081/actuator/info` | 200 (`{}` until `NFR-38` adds build identity) |
+| Any other path on 8081, exposed or not, with or without a token | 403, no challenge, no session cookie |
+| `GET :8080/actuator/*` | Never served: 401 without a token, 404 `ROUTE_NOT_FOUND` with a customer token, 401 `invalid_token` with a staff token |
+
+**The security chain.** `SecurityConfig` has three chains. The actuator chain is `@Order(0)` and matches every request the management server serves, whatever the path, so it owns port 8081 outright and the JWT chains never see a management-port request. It permits `health` and `info`, denies everything else, has no OAuth2 resource server (a bearer token is ignored there, not checked) and is stateless. Matching with `EndpointRequest.toAnyEndpoint()` alone was tried and isn't enough: it matches only *exposed* endpoints, so `/actuator/env` fell through to the customer chain and was answered as a JWT request, with a session cookie. On 8080, `/actuator/*` isn't under `/api/v1/staff/**`, so the customer chain handles it; it accepts only `customer-api` tokens, which is why a staff token gets 401 there, not 404.
+
+**People don't use the management port.** It serves the load balancer's health probe and, from `NFR-39`, the metrics scraper. Everything a person does with operational data, such as viewing component status or changing a log level, goes through the staff API (`FR-41`, `FR-42`), under `FR-06`'s permissions, so every change is attributed to a named staff member in `audit_logs` (§6.1). That's why no staff or customer token opens anything on 8081, and why `loggers`, `env`, `configprops`, `beans`, `heapdump`, `threaddump` and `metrics` are not exposed.
+
+**Mail is not part of health.** `management.health.mail.enabled: false` until `NFR-37` configures the readiness group. A mail outage must never take an instance out of service, because `FR-30` deliberately works without mail.
+
+**For developers:** exposing a new endpoint takes two deliberate changes: add it to `management.endpoints.web.exposure.include`, and add a matching rule to the actuator chain, which otherwise denies it. `ActuatorIT` lists the endpoints that must stay unexposed, and its secrets test checks no exposed body contains a test secret (`NFR-23`). Run the app locally and check with `curl -i localhost:8081/actuator/health`.
+
+**For ops:** in staging and prod, the load balancer's health check targets `:8081/actuator/health`, and the security group admits 8081 only from the load balancer (and later the scraper), never from the internet (`NFR-21`). A 403 on 8081 is the chain working, not an outage.
+
 ---
 
 ## 7. Scheduling & operational safety
