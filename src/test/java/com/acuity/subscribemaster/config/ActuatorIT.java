@@ -1,6 +1,7 @@
 package com.acuity.subscribemaster.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.acuity.subscribemaster.error.ErrorCode;
 import com.acuity.subscribemaster.staff.RoleRepository;
@@ -9,6 +10,9 @@ import com.acuity.subscribemaster.staff.StaffUserRepository;
 import com.acuity.subscribemaster.support.JwtIssuer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -17,6 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.info.BuildProperties;
+import org.springframework.boot.info.GitProperties;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,10 +44,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Tests for the Actuator baseline (NFR-36): the separate management port, its security chain, and
- * what {@code /actuator/*} does on the application port. They run a full application context
- * against Postgres and Vault (Testcontainers), with both ports random; {@code @SpringBootTest}'s
- * {@code RANDOM_PORT} randomizes the management port too, so the configured 8081 isn't used.
+ * Tests for the Actuator baseline (NFR-36) and build identity (NFR-38): the separate management
+ * port, its security chain, what {@code /actuator/info} shows, and what {@code /actuator/*} does on
+ * the application port. They run a full application context against Postgres and Vault
+ * (Testcontainers), with both ports random; {@code @SpringBootTest}'s {@code RANDOM_PORT}
+ * randomizes the management port too, so the configured 8081 isn't used.
  *
  * <p><b>What these tests show.</b>
  *
@@ -50,7 +57,21 @@ import org.testcontainers.utility.DockerImageName;
  * <ul>
  *   <li>It is a separate server on its own random port.
  *   <li>{@code health} is anonymous and returns {@code UP} with no {@code components} or {@code
- *       details} ({@code show-details: never}). {@code info} is anonymous.
+ *       details} ({@code show-details: never}).
+ *   <li>{@code info} is anonymous and shows build identity (NFR-38): the {@code build} section
+ *       (version, build time) from {@code build-info.properties}, and the {@code git} section
+ *       (branch, short commit id, commit time) from {@code git.properties}. The tests compare them
+ *       with Boot's own {@code BuildProperties} and {@code GitProperties} beans, so they don't
+ *       change with every commit.
+ *   <li>{@code git.properties} holds only those four keys ({@code includeOnlyProperties} in the
+ *       pom): no committer emails and no remote URL, which would ship in the jar (NFR-23). The file
+ *       is checked directly, because {@code info}'s {@code simple} git mode would hide extra keys
+ *       anyway.
+ *   <li>The git checks are skipped, not failed, when the project is built without a {@code .git}
+ *       (such as a future Docker build): {@code git.properties} then has no keys, and NFR-38
+ *       requires that build to pass. They key off {@code .git} existing rather than the git data
+ *       being present, so a checkout that produces an empty {@code git.properties} still fails.
+ *       {@code Files.exists}, not {@code isDirectory}: in a git worktree {@code .git} is a file.
  *   <li>Every other path is 403: each unexposed endpoint the design doc names, and a made-up path,
  *       because the chain owns the whole port, not only exposed endpoints. The 403 carries no
  *       {@code WWW-Authenticate} challenge (no JWT chain handled the request) and no {@code
@@ -113,6 +134,8 @@ public class ActuatorIT {
   @Autowired private RoleRepository roleRepo;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private JwtIssuer jwtIssuer;
+  @Autowired private BuildProperties buildProperties;
+  @Autowired private GitProperties gitProperties;
 
   @BeforeAll
   static void configureAndSeedVault() throws Exception {
@@ -199,6 +222,10 @@ public class ActuatorIT {
         String.class);
   }
 
+  private boolean builtFromGitCheckout() {
+    return Files.exists(Path.of(".git"));
+  }
+
   /**
    * Asserts the management chain's refusal: 403, with no {@code WWW-Authenticate} challenge (no JWT
    * chain handled the request) and no {@code Set-Cookie} (the chain is stateless).
@@ -229,10 +256,37 @@ public class ActuatorIT {
   }
 
   @Test
-  void info_onManagementPort_returnsOk() {
+  void info_onManagementPort_showsBuildIdentity() {
     var response = getManagement("/actuator/info", null);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).contains(buildProperties.getVersion());
+  }
+
+  @Test
+  void info_onManagementPort_showsGitIdentity() {
+    assumeTrue(builtFromGitCheckout(), "no .git: built outside a git checkout (NFR-38)");
+    var response = getManagement("/actuator/info", null);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody())
+        .contains(gitProperties.getShortCommitId())
+        .contains("\"branch\"");
+  }
+
+  @Test
+  void gitProperties_containOnlyTheFourIdentityKeys() throws IOException {
+    assumeTrue(builtFromGitCheckout(), "no .git: built outside a git checkout (NFR-38)");
+    var resource = new ClassPathResource("git.properties");
+    var props = new Properties();
+
+    try (var in = resource.getInputStream()) {
+      props.load(in);
+    }
+
+    assertThat(props.stringPropertyNames())
+        .containsExactlyInAnyOrder(
+            "git.branch", "git.commit.id", "git.commit.id.abbrev", "git.commit.time");
   }
 
   @ParameterizedTest(name = "[{index}] path={0}")
