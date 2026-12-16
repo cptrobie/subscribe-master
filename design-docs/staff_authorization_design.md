@@ -221,8 +221,8 @@ one-day addition.
 
 ## Scheduling
 
-Wave 1 closed 2026-11-05 and Wave 3 is complete, so Wave 2 is next. Within
-it, `FR-35` is built immediately after `FR-06` — deliberately chosen as the
+When Wave 1 closed (2026-11-05), with Wave 3 already complete, Wave 2 came
+next; it closed on 2026-12-16. Within it, `FR-35` is built immediately after `FR-06` — deliberately chosen as the
 first real consumer of this mechanism, since it's low-stakes (catalog
 metadata, no financial risk) compared to `FR-28` being the first thing to
 exercise brand-new staff-auth infrastructure. See

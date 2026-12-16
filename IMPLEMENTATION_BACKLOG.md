@@ -198,7 +198,7 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 | Wave | Hours | | Wave | Hours |
 |---|---|---|---|---|
 | 1 (complete) | 92 | | 6 | 72 |
-| 2 | 72 | | 7 | 60 |
+| 2 (complete) | 80 | | 7 | 60 |
 | 4 | 40 | | 8 | 76 |
 | 4.5 | 72 | | 9 | 76 |
 | 4.6 | 24 | | 10 | 64 |
@@ -296,7 +296,10 @@ Example of a paused wave with an optional resumption note:
 - `[NFR-34] Audit a failed verification email send at registration (EMAIL_VERIFICATION_SEND_FAILED)` — **[S]** — follow-on to `FR-30`: new `AuditAction`, a migration widening (`V11`) `audit_logs_action_check`, and the audit write in `VerificationEmailListener`'s failure path. Independent of `NFR-33` and `FR-40`. See `NFR-34`'s notes in `subscribe_master_requirements.md`.
 - `[NFR-02] Global exception handling` — **[S]** — introduce as soon as the first real endpoints exist, not later
 
-## Wave 2 — Staff authorization & platform baseline 🚧 In progress
+## Wave 2 — Staff authorization & platform baseline ✅ Complete (verified via CI)
+
+**Rollup: estimated 80h · actual 44h 10m (35h 50m under, 45%)**
+*(Started 08/NOV/2026 with NFR-41; closed 16/DEC/2026 when FR-30 merged in PR #197. The 80h is the sum of the eleven issues' size labels. The running total in the order line below reached only 72h, because `NFR-02` (#178) and the `Chore` (#181), both S, were added without updating it.)*
 
 **Rationale:** depends on Wave 1 existing. Needed before Wave 9 (statistics), since admin-only statistics require role checks to exist first. Also carries the platform pieces that must exist before Wave 4.5: audit `details` (`NFR-41`) and the Actuator baseline (`NFR-36`/`NFR-38`). See `actuator_observability.md`.
 
@@ -326,7 +329,7 @@ Example of a paused wave with an optional resumption note:
 - `[FR-09] Subscription status enum (ACTIVE/PAUSED/CANCELLED)` — **[M]** — includes transition validity and payment-date recalculation logic (task.pdf leaves this undesigned; see `subscription_status_transitions.md`)
 - `[NFR-04] Optimistic locking on customer_subscriptions and payment_history` — **[M]**
 
-## Wave 4 — Subscription management extensions & request tracing
+## Wave 4 — Subscription management extensions & request tracing 🚧 In progress
 
 **`NFR-42` is staged here, not by theme:** it has to land before Wave 4.5. Tracing lets you watch cross-module calls become events during `NFR-28`, and dropping `trace_spans` first keeps `NFR-29` from moving it into a domain schema only for it to be dropped. See `actuator_observability.md`.
 
