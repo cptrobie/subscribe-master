@@ -28,10 +28,12 @@ import org.springframework.web.util.UriComponentsBuilder;
  * only ever sent for a customer and token that were actually saved -- a rolled-back registration,
  * or a resend rejected by one of its checks, never emails a dead link. Because the original
  * transaction has already ended, the audit write relies on {@link AuditLogService} running in its
- * own transaction. It runs on the request thread, so the SMTP round trip adds to the response time;
- * {@code @Async} is the later fix. It only fires for events published inside a transaction, which
- * both {@code AuthService.register()} and the resend (run inside {@code IdempotencyService}'s
- * transaction) are.
+ * own transaction. It runs on the request thread, so the SMTP round trip adds to the response time,
+ * capped by the SMTP timeouts in {@code application.yaml} (about 5s: a server that accepts the
+ * connection and never answers fails as a {@code MessageDeliveryException} instead of hanging the
+ * request; FR-30, #180). NFR-52 moves the send off the request thread to the messaging service. It
+ * only fires for events published inside a transaction, which both {@code AuthService.register()}
+ * and the resend (run inside {@code IdempotencyService}'s transaction) are.
  *
  * <p><b>A delivery failure doesn't fail the request.</b> {@link MessageDeliveryException} is
  * caught, logged and audited, and registration still returns 201 (a resend, 202) -- the account and

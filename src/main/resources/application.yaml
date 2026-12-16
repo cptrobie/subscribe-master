@@ -64,6 +64,21 @@ spring:
   mail:
     host: localhost
     port: 1025   # Mailpit
+    # SMTP timeouts, in milliseconds (FR-30, #180). JavaMail's defaults are
+    # infinite, and the verification email is sent on the request thread (until
+    # NFR-52 moves it to the messaging service), so a server that accepts the
+    # connection and then never answers would hang registration and resend with
+    # no limit. With these, a stuck send fails after about 5s through the usual
+    # path: 201, EMAIL_VERIFICATION_SEND_FAILED audited, the customer can resend.
+    # mail.smtp.timeout is the read timeout, the one a silent server hits.
+    # In this base file so every profile gets them; application-prod.yaml's own
+    # properties (auth, STARTTLS) merge with this map rather than replace it.
+    # Keys go under 'properties' with their full JavaMail names: Boot ignores
+    # unknown keys under spring.mail, so a misplaced one fails silently.
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 app:
   branding:
