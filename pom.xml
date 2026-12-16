@@ -404,6 +404,26 @@
                 </plugins>
             </build>
         </profile>
+        <!-- NFR-38: a build without .git (such as a future Docker build) must still
+             pass 'verify'. Turns on by itself when .git is missing; never select it by
+             hand. Skips spotless:check, whose ratchetFrom origin/main needs a git
+             repository and fails without one; checking formatting means nothing in a
+             build with no source control. Builds with .git, CI included, are unchanged.
+             ${basedir} because file activation is resolved before the project model is
+             complete. <missing> matches a file too, so a git worktree (where .git is a
+             file) still counts as having git. ActuatorIT skips its git checks in the
+             same case. -->
+        <profile>
+            <id>no-git</id>
+            <activation>
+                <file>
+                    <missing>${basedir}/.git</missing>
+                </file>
+            </activation>
+            <properties>
+                <spotless.check.skip>true</spotless.check.skip>
+            </properties>
+        </profile>
     </profiles>
 
 </project>

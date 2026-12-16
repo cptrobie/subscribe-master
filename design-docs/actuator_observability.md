@@ -267,12 +267,31 @@ scheduling discussion too, not only deployment. Graceful shutdown also gives
 
 `spring-boot-maven-plugin`'s `build-info` goal plus the git-commit-id plugin,
 configured with `failOnNoGitDirectory=false` so a future Docker build without
-`.git` still builds (it then reports no git section rather than failing). `info`
-shows artifact, version, build time, branch, commit id and commit time.
+`.git` still builds (its `info` then carries no git identity rather than the
+build failing). `info` shows artifact, version, build time, branch, commit id
+and commit time.
+
+As built:
+- `git.properties` keeps only `git.branch`, `git.commit.id`,
+  `git.commit.id.abbrev` and `git.commit.time` (`includeOnlyProperties`). The
+  plugin's default set includes committer emails and the remote URL, which would
+  ship in the jar (`NFR-23`); `verbose=false` keeps them out of the build log.
+- `failOnNoGitDirectory=false` alone wasn't enough for `verify` without `.git`:
+  Spotless's `ratchetFrom origin/main` needs a git repository. A `no-git` Maven
+  profile, activated when `${basedir}/.git` is missing, skips `spotless:check`.
+- `ActuatorIT` checks `info`'s version and short commit id against Boot's
+  `BuildProperties` and `GitProperties` beans, and that `git.properties` holds
+  exactly the four keys. The git checks skip (JUnit `assumeTrue`) when `.git`
+  doesn't exist, keyed off `.git` rather than the data, so a checkout that
+  produces an empty `git.properties` still fails.
 
 **Acceptance**
 - `/actuator/info` from a CI-built jar shows the commit it was built from.
+  Covered by `ActuatorIT` in CI, which compares `info` with the `git.properties`
+  generated in that build.
 - `mvn verify` succeeds in a copy of the project with no `.git` directory.
+  Checked by hand on 2026-12-16: all tests pass, the two git checks skip,
+  Spotless is skipped, the coverage gate is met.
 
 ### `NFR-39` — Metrics contract (standing)
 
@@ -718,7 +737,7 @@ NFR table (columns: ID | Category | Requirement | Status | Notes):
 ```markdown
 | NFR-36 | Observability / Security | Spring Boot Actuator baseline: separate management port, only `health` and `info` exposed, own security chain, no secret-bearing endpoints | ➖ N/A | Application/configuration-level, no schema change. Actuator runs on its own `management.server.port` (8081); `/actuator/*` on the application port is never served (401 without a token, 404 `ROUTE_NOT_FOUND` with a customer token, 401 `invalid_token` with a staff token, whose audience the customer chain refuses). Because `SecurityConfig` defines its own filter chains, Spring Boot's default actuator security backs off, so a third chain, ordered first, owns every request on the management port: `health` and `info` anonymous, everything else 403, stateless, no resource server — no customer or staff token grants access. `health` is anonymous and status-only (`show-details: never`); `loggers`/`env`/`configprops`/`beans`/`heapdump`/`threaddump` stay off — people use the staff API (`FR-41`, `FR-42`), never the management port. An integration test checks no exposed endpoint returns a known secret value (`NFR-23`). Adds `ARCHITECTURE.md` §6.6. **Not sourced from `task.pdf`** — adapted from an external observability breakdown; see `actuator_observability.md`. |
 | NFR-37 | Observability / Reliability | Health model: liveness and readiness probes; readiness covers Postgres and Vault, never mail | ➖ N/A | Application/configuration-level. Readiness reflects what no request can be served without (Postgres, Vault); liveness only the application itself. Mail is excluded from both because `FR-30` deliberately succeeds when the verification email can't be sent — a mail outage must not take an instance out of service. Stripe/cbu.uz follow the same rule when they arrive: measured, not readiness. Probe and graceful-shutdown settings also matter to scheduling: a liveness restart mid-job leaves the stale `shedlock` rows §11 warns about. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
-| NFR-38 | Observability / Deployability | Build identity (version, git branch/commit, build time) in `/actuator/info` | ➖ N/A | Build-level: `spring-boot-maven-plugin`'s `build-info` goal plus the git-commit-id plugin with `failOnNoGitDirectory=false`, so a future Docker build without `.git` still builds. Lets anyone confirm which commit an environment is actually running. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
+| NFR-38 | Observability / Deployability | Build identity (version, git branch/commit, build time) in `/actuator/info` | ➖ N/A | Build-level, no schema change: `spring-boot-maven-plugin`'s `build-info` goal plus the git-commit-id plugin with `failOnNoGitDirectory=false`, so a future Docker build without `.git` still builds. Lets anyone confirm which commit an environment is actually running. `git.properties` is limited to branch, commit id (full and short) and commit time: the plugin's default set includes committer emails and the remote URL, which would ship in the jar (`NFR-23`). A `no-git` Maven profile skips Spotless when `.git` is missing, since its `ratchetFrom` needs git, and `ActuatorIT` skips its git checks in the same case; see `ARCHITECTURE.md` §6.6. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-39 | Observability | Application metrics contract: Prometheus registry, common tags (`application`, `environment`, `version`), `subscribemaster.*` naming, bounded tag values | ➖ N/A | Application/configuration-level. **Standing convention** once established: every metric uses fixed-set tag values only (a `MeterFilter` denies identifier tags and caps `uri`), and each domain module records its own metrics through `MeterRegistry` — no shared observability package, to keep Wave 4.5's boundaries. **Amends `NFR-32`:** Prometheus becomes Grafana's second data source alongside PostgreSQL (§6.5's "no separate metrics store" no longer holds). Answers item 3 of `load_testing_open_questions.md`. Depends on `NFR-36`. **Not sourced from `task.pdf`.** |
 | NFR-40 | Observability | Initial business metrics: login outcomes, verification email send outcomes, idempotency replays/mismatches, optimistic-lock conflicts | ➖ N/A | Application-level. Each metric reads a condition already on `ARCHITECTURE.md` §11's monitoring list or the dashboard metric tabled under `NFR-34`; see `actuator_observability.md` for names and tags. No orphan metrics: each gets a panel or alert in `NFR-32`'s dashboards, or a recorded reason why not. Payment metrics come with Waves 6–7 under `NFR-39`'s convention. Depends on `NFR-39`; pairs with `NFR-32`. **Not sourced from `task.pdf`.** |
 | NFR-41 | Security / Compliance | `audit_logs.details`: a nullable JSON column recording what an audited action changed | ➖ N/A | Migration adding `details JSONB NULL` to `audit_logs`, plus the entity field and a `recordEvent` overload; existing callers unchanged. Closes the gap `NFR-34` hit (no place for the SMTP cause): `resource_id` is a UUID and there was no free column, so an audit row could say *who* changed *what kind of thing* but not *what changed*. Convention: a small object with only what a reviewer needs (`{"from","to"}` plus the name of the thing changed); never secrets or personal data (`NFR-23`). **Amends `NFR-17`.** Needed by `FR-42`–`FR-44` and `NFR-44`. **Not sourced from `task.pdf`.** |
