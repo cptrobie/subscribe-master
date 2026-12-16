@@ -251,8 +251,9 @@ what it asked for, through `requestId`.
 - **`VerificationEmailListener` still runs after commit** (`FR-30`'s rule that
   an email is only sent for a saved token still holds). It now calls `send` and
   returns. It no longer audits anything itself. Registration and resend
-  response times stop including the SMTP round trip, which the listener's
-  Javadoc already calls out as "`@Async` is the later fix".
+  response times stop including the SMTP round trip. The listener's Javadoc
+  already names this move as the fix; until then `FR-30`'s SMTP timeouts
+  (#180) cap the round trip at about 5s per connect, read or write.
 
 ---
 
