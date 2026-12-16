@@ -9,6 +9,7 @@ import com.acuity.subscribemaster.staff.StaffUserRepository;
 import com.acuity.subscribemaster.support.JwtIssuer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.info.BuildProperties;
+import org.springframework.boot.info.GitProperties;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,10 +41,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Tests for the Actuator baseline (NFR-36): the separate management port, its security chain, and
- * what {@code /actuator/*} does on the application port. They run a full application context
- * against Postgres and Vault (Testcontainers), with both ports random; {@code @SpringBootTest}'s
- * {@code RANDOM_PORT} randomizes the management port too, so the configured 8081 isn't used.
+ * Tests for the Actuator baseline (NFR-36) and build identity (NFR-38): the separate management
+ * port, its security chain, what {@code /actuator/info} shows, and what {@code /actuator/*} does on
+ * the application port. They run a full application context against Postgres and Vault
+ * (Testcontainers), with both ports random; {@code @SpringBootTest}'s {@code RANDOM_PORT}
+ * randomizes the management port too, so the configured 8081 isn't used.
  *
  * <p><b>What these tests show.</b>
  *
@@ -50,7 +54,16 @@ import org.testcontainers.utility.DockerImageName;
  * <ul>
  *   <li>It is a separate server on its own random port.
  *   <li>{@code health} is anonymous and returns {@code UP} with no {@code components} or {@code
- *       details} ({@code show-details: never}). {@code info} is anonymous.
+ *       details} ({@code show-details: never}).
+ *   <li>{@code info} is anonymous and shows build identity (NFR-38): the {@code build} section
+ *       (version, build time) from {@code build-info.properties}, and the {@code git} section
+ *       (branch, short commit id, commit time) from {@code git.properties}. The test compares them
+ *       with Boot's own {@code BuildProperties} and {@code GitProperties} beans, so it doesn't
+ *       change with every commit.
+ *   <li>{@code git.properties} holds only those four keys ({@code includeOnlyProperties} in the
+ *       pom): no committer emails and no remote URL, which would ship in the jar (NFR-23). The file
+ *       is checked directly, because {@code info}'s {@code simple} git mode would hide extra keys
+ *       anyway.
  *   <li>Every other path is 403: each unexposed endpoint the design doc names, and a made-up path,
  *       because the chain owns the whole port, not only exposed endpoints. The 403 carries no
  *       {@code WWW-Authenticate} challenge (no JWT chain handled the request) and no {@code
@@ -113,6 +126,8 @@ public class ActuatorIT {
   @Autowired private RoleRepository roleRepo;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private JwtIssuer jwtIssuer;
+  @Autowired private BuildProperties buildProperties;
+  @Autowired private GitProperties gitProperties;
 
   @BeforeAll
   static void configureAndSeedVault() throws Exception {
@@ -229,10 +244,28 @@ public class ActuatorIT {
   }
 
   @Test
-  void info_onManagementPort_returnsOk() {
+  void info_onManagementPort_showsBuildAndGitIdentity() {
     var response = getManagement("/actuator/info", null);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody())
+        .contains(buildProperties.getVersion())
+        .contains(gitProperties.getShortCommitId())
+        .contains("\"branch\"");
+  }
+
+  @Test
+  void gitProperties_containOnlyTheFourIdentityKeys() throws IOException {
+    var resource = new ClassPathResource("git.properties");
+    var props = new Properties();
+
+    try (var in = resource.getInputStream()) {
+      props.load(in);
+    }
+
+    assertThat(props.stringPropertyNames())
+        .containsExactlyInAnyOrder(
+            "git.branch", "git.commit.id", "git.commit.id.abbrev", "git.commit.time");
   }
 
   @ParameterizedTest(name = "[{index}] path={0}")

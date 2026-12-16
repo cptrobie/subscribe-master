@@ -150,9 +150,41 @@
 
     <build>
         <plugins>
+            <!-- build-info writes META-INF/build-info.properties (artifact, version,
+                 build time), which /actuator/info shows as its "build" section (NFR-38). -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Writes git.properties, which /actuator/info shows as its "git" section
+                 (branch, commit id, commit time), so anyone can confirm which commit an
+                 environment runs (NFR-38). Version and the revision goal come from
+                 spring-boot-starter-parent. failOnNoGitDirectory=false: a build without
+                 .git (such as a future Docker build) still succeeds, with no git section.
+                 includeOnlyProperties keeps only what info shows; the plugin's full set
+                 also has committer emails and the remote URL, which must not ship in
+                 the jar (NFR-23). verbose=false (the parent sets true) keeps the plugin
+                 from printing that full set into the build and CI log. -->
+            <plugin>
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <configuration>
+                    <verbose>false</verbose>
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <includeOnlyProperties>
+                        <includeOnlyProperty>^git.branch$</includeOnlyProperty>
+                        <includeOnlyProperty>^git.commit.id$</includeOnlyProperty>
+                        <includeOnlyProperty>^git.commit.id.abbrev$</includeOnlyProperty>
+                        <includeOnlyProperty>^git.commit.time$</includeOnlyProperty>
+                    </includeOnlyProperties>
+                </configuration>
             </plugin>
             <!-- Resolves mockito-core's jar path into a ${groupId:artifactId:type}
                  property so it can be loaded as a proper-javaagent below, instead
