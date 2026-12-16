@@ -22,8 +22,11 @@ import com.nimbusds.jwt.SignedJWT;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -49,6 +52,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -113,6 +117,7 @@ public class AuthControllerIT {
   @Autowired private IdempotencyRepository idemRepo;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private AuditLogRepository auditLogRepo;
+  @Autowired private JavaMailSenderImpl mailSender;
 
   @BeforeAll
   static void configureAndSeedVault() throws Exception {
@@ -554,6 +559,18 @@ public class AuthControllerIT {
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.INVALID_CREDENTIALS.name());
   }
 
+  // --- FR-30: verification email send failures ---
+
+  @Test
+  void mailSender_hasConnectReadAndWriteTimeoutsSet() {
+    var props = mailSender.getJavaMailProperties();
+
+    assertThat(props)
+        .containsEntry("mail.smtp.connectiontimeout", "5000")
+        .containsEntry("mail.smtp.timeout", "5000")
+        .containsEntry("mail.smtp.writetimeout", "5000");
+  }
+
   @Test
   void register_mailServerDown_stillCreatesAccountAndAuditsSendFailure() {
     // Arrange -- take the SMTP server down, so the after-commit send fails
@@ -577,6 +594,51 @@ public class AuthControllerIT {
         .anyMatch(t -> t.getCustomerId().equals(customer.getId()) && !t.isUsed());
 
     // Nothing claims the email went out, but the failed send is recorded
+    assertThat(auditLogRepo.findByActorIdAndAction(customer.getId(), AuditAction.REGISTERED))
+        .hasSize(1);
+    assertThat(
+            auditLogRepo.findByActorIdAndAction(
+                customer.getId(), AuditAction.EMAIL_VERIFICATION_SENT))
+        .isEmpty();
+    assertThat(
+            auditLogRepo.findByActorIdAndAction(
+                customer.getId(), AuditAction.EMAIL_VERIFICATION_SEND_FAILED))
+        .hasSize(1);
+  }
+
+  @Test
+  void register_mailServerNeverResponds_timesOutAndAuditsSendFailure() throws IOException {
+    // Arrange -- replace GreenMail with a server that accepts connections and never answers.
+    // No accept() and no thread: the OS completes the TCP handshake for connections waiting in
+    // the backlog, so JavaMail connects, then waits for an SMTP greeting that never comes and hits
+    // the read timeout (mail.smtp.timeout). Bound on every interface, not 127.0.0.1 only, so a
+    // "localhost" that resolves to ::1 still connects here instead of being refused instantly.
+    greenMail.stop();
+    var email = "mail.silent@example.com";
+
+    try (var silentSmtp = new ServerSocket()) {
+      // GreenMail has only just released the port, which may still be in TIME_WAIT
+      silentSmtp.setReuseAddress(true);
+      silentSmtp.bind(new InetSocketAddress(3025));
+
+      // Act
+      long start = System.nanoTime();
+      ResponseEntity<RegistrationResponse> response =
+          restTemplate.postForEntity(
+              "/api/v1/auth/register",
+              new RegistrationRequest(email, "easyPassword!#123"),
+              RegistrationResponse.class);
+      var elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+      // Assert -- registration still succeeds, after the 5s read timeout rather than never.
+      // The lower bound shows the timeout fired: a refused connection fails at once and would
+      // pass an upper bound alone.
+      assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+      assertThat(elapsed).isBetween(Duration.ofMillis(4_500), Duration.ofSeconds(10));
+    }
+
+    // The timed-out send is recorded as a failure, the same as a refused connection
+    var customer = customerRepo.findByEmail(email).orElseThrow();
     assertThat(auditLogRepo.findByActorIdAndAction(customer.getId(), AuditAction.REGISTERED))
         .hasSize(1);
     assertThat(
