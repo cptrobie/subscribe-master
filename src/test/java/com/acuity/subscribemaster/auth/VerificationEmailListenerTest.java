@@ -26,7 +26,8 @@ class VerificationEmailListenerTest {
   @Mock MessageService messageService;
   @Mock AuditLogService auditLogService;
 
-  private final BrandingProperties brandProps = new BrandingProperties("Subscribe Master");
+  private final BrandingProperties brandProps =
+      new BrandingProperties("Subscribe Master", null, null, null, null);
   private final EmailVerificationProperties verifyProps =
       new EmailVerificationProperties(
           "http://localhost:8080/api/v1/auth/verify-email",
