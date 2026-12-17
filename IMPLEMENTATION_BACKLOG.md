@@ -199,7 +199,7 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 |---|---|---|---|---|
 | 1 (complete) | 92 | | 6 | 72 |
 | 2 (complete) | 80 | | 7 | 60 |
-| 4 | 40 | | 8 | 76 |
+| 4 | 44 | | 8 | 76 |
 | 4.5 | 72 | | 9 | 76 |
 | 4.6 | 24 | | 10 | 64 |
 | 5 | 56 | | 11 | 36 |
@@ -339,6 +339,7 @@ Example of a paused wave with an optional resumption note:
 - `[NFR-35] Idempotency-Key support on subscription create (POST /api/v1/subscribe)` — **[S]** — depends on `NFR-33` (Wave 1), whose reusable service it wires in; can be picked up as soon as that lands. Closes a gap from `FR-07` (Wave 3), where a retried create silently duplicates the subscription. See `NFR-35`'s notes in `subscribe_master_requirements.md`. **Done early:** picked up right after Wave 1 closed, before Wave 2 (decided 2026-11-05). It stays in Wave 4, and its hours count toward Wave 4's rollup.
 - `[NFR-42] Request tracing via Micrometer Tracing + Tempo; drop trace_spans` — **[M]** — depends on `NFR-36` (Wave 2); re-implements `NFR-18`, whose issue closes when this merges; brings up a minimal Grafana with only the Tempo data source (`NFR-32` adds the rest later).
 - `[NFR-47] No public API documentation in production` — **[S]** — turn springdoc off in `application-prod.yaml`, with a test that `/v3/api-docs` isn't served under the prod profile. Must land before any real deployment (`NFR-21`, Wave 6). Raised 2026-11-12 during `FR-06`; see `NFR-47`'s notes in `subscribe_master_requirements.md`.
+- `[Chore] Issue housekeeping: tick acceptance criteria on closed issues, fix stale titles, mark NFR-18 as replaced by NFR-42` (#199) — **[S]** — no dependencies; GitHub issue text, titles and labels only, plus this line. Found by the 2026-12-16 project audit. `NFR-18` (#46) now carries `wave-4` with no size label, so it travels with `NFR-42` without being counted twice. Added 2026-12-16, taking Wave 4 from 40h to 44h.
 
 ## Wave 4.5 — Module boundary hardening (modulith)
 
