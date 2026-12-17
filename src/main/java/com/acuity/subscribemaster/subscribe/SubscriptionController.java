@@ -146,11 +146,10 @@ public class SubscriptionController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "Subscription is not in a pausable state",
-        content = @Content(schema = @Schema(implementation = ApiError.class))),
-    @ApiResponse(
-        responseCode = "409",
-        description = "Subscription was modified by another request",
+        description =
+            "Subscription is not active, so it can't be paused (`INVALID_STATE_TRANSITION`),"
+                + " or it was changed by another request"
+                + " while this one was in progress (`CONCURRENT_MODIFICATION`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @PostMapping(path = "/{id}/pause", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -175,11 +174,10 @@ public class SubscriptionController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "Subscription has already been cancelled",
-        content = @Content(schema = @Schema(implementation = ApiError.class))),
-    @ApiResponse(
-        responseCode = "409",
-        description = "Subscription was modified by another request",
+        description =
+            "Subscription is already cancelled (`INVALID_STATE_TRANSITION`),"
+                + " or it was changed by another request"
+                + " while this one was in progress (`CONCURRENT_MODIFICATION`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @PostMapping(path = "/{id}/cancel", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -206,11 +204,10 @@ public class SubscriptionController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "Subscription is not in a paused state",
-        content = @Content(schema = @Schema(implementation = ApiError.class))),
-    @ApiResponse(
-        responseCode = "409",
-        description = "Subscription was modified by another request",
+        description =
+            "Subscription is not paused, so it can't be resumed (`INVALID_STATE_TRANSITION`),"
+                + " or it was changed by another request"
+                + " while this one was in progress (`CONCURRENT_MODIFICATION`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @PostMapping(path = "/{id}/resume", produces = MediaType.APPLICATION_JSON_VALUE)
