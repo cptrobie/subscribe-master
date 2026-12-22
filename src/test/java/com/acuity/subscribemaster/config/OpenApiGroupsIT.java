@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,9 +39,16 @@ import tools.jackson.databind.JsonNode;
  *       paths in the staff spec.
  *   <li>Each spec has its own title and its own {@code bearerAuth} scheme, whose description names
  *       the login that issues the token.
+ *   <li>Each spec's version is the build's ({@link BuildProperties}), not a hard-coded one (#195).
+ *   <li>Each spec's contact and license are the {@code app.branding.*} values in {@code
+ *       application.yaml}, and the support email, which isn't set there, is left out. {@code
+ *       OpenApiConfigTest} covers a deployment with no build info and none of those values.
  *   <li>Every operation outside the unauthenticated paths carries the {@code bearerAuth}
  *       requirement, and the unauthenticated ones carry none. This is the guard for new
  *       controllers: one without {@code @SecurityRequirement} fails here.
+ *   <li>Pause, cancel and resume each document a 409 that names both of its causes, {@code
+ *       INVALID_STATE_TRANSITION} and {@code CONCURRENT_MODIFICATION}. A spec holds one response
+ *       per status code, so two separate 409 annotations would lose one of them.
  *   <li>Swagger UI's config lists both groups, with customer as the default.
  *   <li>The combined {@code /v3/api-docs} isn't served. It returns 404 {@code ROUTE_NOT_FOUND},
  *       because {@code GlobalExceptionHandler} maps an unmatched route that way.
@@ -73,6 +81,7 @@ public class OpenApiGroupsIT {
           .waitingFor(Wait.forHttp("/v1/sys/health").forPort(8200).forStatusCode(200));
 
   @Autowired private TestRestTemplate restTemplate;
+  @Autowired private BuildProperties buildProperties;
 
   @BeforeAll
   static void configureAndSeedVault() throws Exception {
@@ -186,6 +195,31 @@ public class OpenApiGroupsIT {
 
   @ParameterizedTest
   @ValueSource(strings = {"customer", "staff"})
+  void eachSpec_versionComesFromTheBuild(String group) {
+    var version = spec(group).path("info").path("version").asString();
+
+    assertThat(version).isEqualTo(buildProperties.getVersion());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"customer", "staff"})
+  void eachSpec_contactAndLicenseComeFromBranding(String group) {
+    var info = spec(group).path("info");
+    var contact = info.path("contact");
+    var license = info.path("license");
+
+    assertThat(contact.path("name").asString()).isEqualTo("Subscribe Master");
+    assertThat(contact.path("url").asString())
+        .isEqualTo("https://github.com/cptrobie/subscribe-master/issues");
+    assertThat(contact.has("email")).isFalse();
+
+    assertThat(license.path("name").asString()).isEqualTo("MIT");
+    assertThat(license.path("url").asString())
+        .isEqualTo("https://github.com/cptrobie/subscribe-master/blob/main/LICENSE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"customer", "staff"})
   void everyProtectedOperation_requiresBearerAuth(String group) {
     for (var pathEntry : spec(group).path("paths").properties()) {
       for (var op : pathEntry.getValue().properties()) {
@@ -220,5 +254,23 @@ public class OpenApiGroupsIT {
     var body = response.getBody();
     assertThat(body).isNotNull();
     assertThat(body.path("code").asString()).isEqualTo(ErrorCode.ROUTE_NOT_FOUND.name());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"pause", "cancel", "resume"})
+  void stateTransition_conflictNamesBothCodes(String action) {
+    var conflict =
+        spec("customer")
+            .path("paths")
+            .path("/api/v1/subscribe/{id}/" + action)
+            .path("post")
+            .path("responses")
+            .path("409");
+
+    assertThat(conflict.isMissingNode()).as(action + " has a 409").isFalse();
+    assertThat(conflict.path("description").asString())
+        .as(action + " 409 description")
+        .contains(ErrorCode.INVALID_STATE_TRANSITION.name())
+        .contains(ErrorCode.CONCURRENT_MODIFICATION.name());
   }
 }
