@@ -3,8 +3,8 @@ package com.acuity.subscribemaster.auditlog;
 /**
  * What an {@link AuditLog} entry records. Stored lowercase by {@link AuditActionConverter}, and
  * constrained in the database by {@code audit_logs_action_check} ({@code V10}, widened in {@code
- * V11}, {@code V13} and {@code V14}) -- adding a value here needs a matching migration, or
- * inserting it fails at runtime.
+ * V11}, {@code V13}, {@code V14} and {@code V15}) -- adding a value here needs a matching
+ * migration, or inserting it fails at runtime.
  *
  * <p>An action names what happened, not who it happened to: {@link #ACCOUNT_LOCKED} covers both a
  * customer and a staff lockout (FR-06), with the entry's {@link ActorType} telling them apart. A
@@ -21,6 +21,7 @@ public enum AuditAction {
   SUBSCRIPTION_PAUSED,
   SUBSCRIPTION_RESUMED,
   SUBSCRIPTION_UPDATED,
+  SUBSCRIPTION_DELETED,
   EMAIL_VERIFICATION_SENT,
   EMAIL_VERIFICATION_SEND_FAILED,
   EMAIL_VERIFIED,
