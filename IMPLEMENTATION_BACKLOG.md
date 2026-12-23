@@ -199,7 +199,7 @@ Rebalanced on 2026-10-23, when Wave 8 would otherwise have reached 128h. Estimat
 |---|---|---|---|---|
 | 1 (complete) | 92 | | 6 | 72 |
 | 2 (complete) | 80 | | 7 | 60 |
-| 4 | 44 | | 8 | 76 |
+| 4 | 56 | | 8 | 76 |
 | 4.5 | 72 | | 9 | 76 |
 | 4.6 | 24 | | 10 | 64 |
 | 5 | 56 | | 11 | 36 |
@@ -340,6 +340,9 @@ Example of a paused wave with an optional resumption note:
 - `[NFR-42] Request tracing via Micrometer Tracing + Tempo; drop trace_spans` — **[M]** — depends on `NFR-36` (Wave 2); re-implements `NFR-18`, whose issue closes when this merges; brings up a minimal Grafana with only the Tempo data source (`NFR-32` adds the rest later).
 - `[NFR-47] No public API documentation in production` — **[S]** — turn springdoc off in `application-prod.yaml`, with a test that `/v3/api-docs` isn't served under the prod profile. Must land before any real deployment (`NFR-21`, Wave 6). Raised 2026-11-12 during `FR-06`; see `NFR-47`'s notes in `subscribe_master_requirements.md`.
 - `[Chore] Issue housekeeping: tick acceptance criteria on closed issues, fix stale titles, mark NFR-18 as replaced by NFR-42` (#199) — **[S]** — no dependencies; GitHub issue text, titles and labels only, plus this line. Found by the 2026-12-16 project audit. `NFR-18` (#46) now carries `wave-4` with no size label, so it travels with `NFR-42` without being counted twice. Added 2026-12-16, taking Wave 4 from 40h to 44h.
+- `[Chore] OpenAPI: version from the build, and one 409 per operation` (#195) — **[S]** — no dependencies; no API behaviour change, only the generated specs. `info.version` comes from Boot's `BuildProperties` (`NFR-38`), or `unknown` when there's no build info. Contact and license come from optional `app.branding.*` values, so a buyer sets their own; the hard-coded placeholders are gone. Pause, cancel and resume each document one 409 naming both of its causes, where the spec used to keep only one of two. See `design-docs/white_label_branding_and_multipart_email.md`. Added 2026-12-22, taking Wave 4 from 44h to 48h.
+- `[Chore] OpenAPI: one 400 on subscription update, naming every cause` (#201) — **[S]** — after #195, which fixed the same defect for the 409s and found this one. `PUT /api/v1/subscribe/{id}` declares two 400s, so the customer spec keeps only one; they become one naming `VALIDATION_FAILED`, `MALFORMED_REQUEST` and `INVALID_SUBSCRIPTION_IDENTITY`. No API behaviour change.
+- `[Chore] OpenAPI: spec titles from app.branding.product-name` (#202) — **[S]** — after #195, whose `BrandingProperties` parameter it reuses. The two spec titles still hard-code the product name, so a rebranded deployment would publish API docs under the old one. See `design-docs/white_label_branding_and_multipart_email.md`. Added 2026-12-23 with #201, the two taking Wave 4 from 48h to 56h.
 
 ## Wave 4.5 — Module boundary hardening (modulith)
 
