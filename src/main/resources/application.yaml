@@ -83,6 +83,9 @@ spring:
 app:
   branding:
     product-name: Subscribe Master
+    license-name: MIT
+    license-url: https://github.com/cptrobie/subscribe-master/blob/main/LICENSE
+    support-url: https://github.com/cptrobie/subscribe-master/issues
   jwt:
     access-token-duration-minutes: 15
   login-lockout:

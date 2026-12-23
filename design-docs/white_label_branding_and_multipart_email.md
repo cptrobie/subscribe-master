@@ -35,13 +35,32 @@ app:
 
 | Properties class | Package | Read by |
 |---|---|---|
-| `BrandingProperties` (`app.branding.*`) | `support` | `auth` (email text), later the email layout |
+| `BrandingProperties` (`app.branding.*`) | `support` | `auth` (email text), `config` (OpenAPI contact and license, #195), later the email layout |
 | `EmailProperties` (`app.mail.*`) | `message/email` (internal) | `EmailSender` only |
 | `EmailVerificationProperties` (`app.email-verification.*`) | `auth` | token TTL, link building |
 
 `link-base-url` must always come from config, never from the incoming request's
 `Host` header — that header is client-controlled, and deriving links from it is
 a known host-header-injection attack.
+
+## What #195 added (API documentation)
+
+The OpenAPI specs' contact and license come from `app.branding.*`, so a buyer
+sets their own. All four values are optional:
+
+| Property | Default in `application.yaml` | Where it shows |
+|---|---|---|
+| `support-email` | unset (no staffed inbox) | the spec's contact email |
+| `support-url` | this repository's GitHub issues page | the spec's contact URL |
+| `license-name` | `MIT` | the spec's license name |
+| `license-url` | this repository's `LICENSE` file | the spec's license URL |
+
+- The contact is named after `product-name`, and is left out when both the
+  support email and URL are unset.
+- The license is left out when `license-name` is unset, since OpenAPI requires a
+  license to have a name.
+- Emails don't use the support values yet; the footer is still to be built (see
+  below).
 
 ## White-label scope
 
@@ -52,18 +71,21 @@ What a buyer would expect to change, beyond the product name:
   spam. That's deployment/DNS work on the buyer's side, not application code,
   but worth stating in deployment docs.
 - Logo, primary colour(s).
-- Support contact (email/URL) shown in email footers.
+- Support contact (email/URL) shown in email footers. The values exist since
+  #195 (`support-email`, `support-url`); showing them in emails doesn't.
 - Company legal name and postal address in footers — payment reminders
   (`FR-19`/`FR-20`) are closer to commercial messages than verification emails
   are; confirm with the buyer's legal requirements (e.g. CAN-SPAM) whether a
   postal address is required.
-- Outside email: Swagger/OpenAPI title (`OpenApiConfig`), any product name in
-  API error messages. Not email work, but the same `app.branding.*` should feed
-  them so there's one source of truth.
+- Outside email: Swagger/OpenAPI titles, which `OpenApiConfig` still hardcodes
+  ("Subscribe Master Customer API" and "Subscribe Master Staff API"; #202 fixes
+  this), and any product name in API error messages. Not email work, but the same
+  `app.branding.*` should feed them so there's one source of truth. The specs'
+  contact and license already work this way (#195).
 
 Suggested additions to `app.branding.*` when this is built: `logo` (classpath
-resource or URL), `primary-color`, `support-email`, `support-url`,
-`company-name`, `company-address`.
+resource or URL), `primary-color`, `company-name`, `company-address`.
+(`support-email` and `support-url` were on this list until #195 added them.)
 
 ## Multipart refactor — what changes
 

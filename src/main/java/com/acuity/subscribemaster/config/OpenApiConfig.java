@@ -1,5 +1,6 @@
 package com.acuity.subscribemaster.config;
 
+import com.acuity.subscribemaster.support.BrandingProperties;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
@@ -7,6 +8,8 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.models.GroupedOpenApi;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -24,13 +27,26 @@ import org.springframework.context.annotation.Configuration;
  * application.yaml} ({@code springdoc.enable-default-api-docs: false}), so no spec mixes the two
  * audiences.
  *
- * <p>The {@link OpenAPI} bean holds what both specs share: version, contact and license. springdoc
- * gives each group its own copy of it, and the group's customizer sets that copy's title and
- * description and adds a {@value #BEARER_SCHEME} HTTP bearer scheme. The scheme's description names
- * the login that issues the token, because a customer token is rejected on staff endpoints and the
- * reverse. The scheme has the same name in both groups, so a controller marks its protected
- * endpoints with {@code @SecurityRequirement(name = "bearerAuth")} whichever group it is in. Login,
- * registration and verification endpoints don't carry it, since they're called without a token.
+ * <p>The {@link OpenAPI} bean holds what both specs share: version, contact and license (#195).
+ *
+ * <ul>
+ *   <li><b>Version</b> comes from Boot's {@link BuildProperties}, so it always matches {@code
+ *       pom.xml}. It's taken through an {@link ObjectProvider} because an IDE build that doesn't
+ *       delegate to Maven has no {@code build-info.properties} (#189); the app still starts, and
+ *       the version reads {@code "unknown"} rather than a made-up one.
+ *   <li><b>Contact and license</b> come from {@code app.branding.*} ({@link BrandingProperties}),
+ *       so a buyer sets their own. The contact is named after the product and appears only when a
+ *       support email or URL is set; the license appears only when its name is set, since OpenAPI
+ *       requires one.
+ * </ul>
+ *
+ * <p>springdoc gives each group its own copy of that bean, and the group's customizer sets that
+ * copy's title and description and adds a {@value #BEARER_SCHEME} HTTP bearer scheme. The scheme's
+ * description names the login that issues the token, because a customer token is rejected on staff
+ * endpoints and the reverse. The scheme has the same name in both groups, so a controller marks its
+ * protected endpoints with {@code @SecurityRequirement(name = "bearerAuth")} whichever group it is
+ * in. Login, registration and verification endpoints don't carry it, since they're called without a
+ * token.
  */
 @Configuration
 class OpenApiConfig {
@@ -39,14 +55,23 @@ class OpenApiConfig {
   static final String BEARER_SCHEME = "bearerAuth";
 
   @Bean
-  OpenAPI subscribeMasterOpenApi() {
-    return new OpenAPI()
-        .info(
-            new Info()
-                .version("0.0.1-SNAPSHOT")
-                .contact(new Contact().name("API Support Team").email("support@example.com"))
-                .license(new License().name("Apache 2.0").url("https://apache.org")))
-        .components(new Components());
+  OpenAPI subscribeMasterOpenApi(
+      BrandingProperties branding, ObjectProvider<BuildProperties> buildProperties) {
+    var build = buildProperties.getIfAvailable();
+    var version = build != null ? build.getVersion() : "unknown";
+    var info = new Info().version(version);
+
+    if (branding.supportEmail() != null || branding.supportUrl() != null) {
+      info.contact(
+          new Contact()
+              .name(branding.productName())
+              .email(branding.supportEmail())
+              .url(branding.supportUrl()));
+    }
+    if (branding.licenseName() != null) {
+      info.license(new License().name(branding.licenseName()).url(branding.licenseUrl()));
+    }
+    return new OpenAPI().info(info).components(new Components());
   }
 
   @Bean
