@@ -265,7 +265,10 @@ class SubscriptionApiIT {
     savedProvider.setCategory("video");
     providerRepo.save(savedProvider);
 
-    var row = subscriptionRepo.findByIdAndCustomerId(created.id(), customer.id).orElseThrow();
+    var row =
+        subscriptionRepo
+            .findByIdAndCustomerIdAndDeletedAtIsNull(created.id(), customer.id)
+            .orElseThrow();
 
     var response =
         call(HttpMethod.GET, BASE + "/" + created.id(), customer, null, SubscriptionResponse.class);
@@ -332,7 +335,7 @@ class SubscriptionApiIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.NOT_FOUND.name());
-    assertThat(subscriptionRepo.findByCustomerId(customer.id())).isEmpty();
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(customer.id())).isEmpty();
   }
 
   @Test
@@ -354,7 +357,7 @@ class SubscriptionApiIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.NOT_FOUND.name());
-    assertThat(subscriptionRepo.findByCustomerId(customer.id())).isEmpty();
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(customer.id())).isEmpty();
   }
 
   @Test
@@ -380,7 +383,7 @@ class SubscriptionApiIT {
     assertThat(error.fieldErrors())
         .extracting(ApiError.FieldError::field)
         .containsExactly("billingIntervalDays");
-    assertThat(subscriptionRepo.findByCustomerId(customer.id())).isEmpty();
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(customer.id())).isEmpty();
   }
 
   @Test
@@ -636,7 +639,7 @@ class SubscriptionApiIT {
     assertThat(retryResponse.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
     assertThat(retryResponse.getBody().id()).isEqualTo(firstResponse.getBody().id());
 
-    assertThat(subscriptionRepo.findByCustomerId(customer.id())).hasSize(1);
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(customer.id())).hasSize(1);
     assertThat(auditCount(customer, AuditAction.SUBSCRIPTION_CREATED, firstResponse.getBody().id()))
         .isEqualTo(1);
   }
@@ -655,7 +658,7 @@ class SubscriptionApiIT {
     assertThat(ownerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     assertThat(otherResponse.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     assertThat(otherResponse.getBody().code()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_MISMATCH.name());
-    assertThat(subscriptionRepo.findByCustomerId(owner.id())).hasSize(1);
-    assertThat(subscriptionRepo.findByCustomerId(other.id())).isEmpty();
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(owner.id())).hasSize(1);
+    assertThat(subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(other.id())).isEmpty();
   }
 }

@@ -18,9 +18,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Customer-facing subscription operations: create, update, read, and the pause / resume / cancel
- * transitions (FR-07, FR-09). Every lookup is scoped to the calling customer, and every write is
- * recorded to {@code audit_logs} via {@link AuditLogService}.
+ * Customer-facing subscription operations: create, update, read, the pause / resume / cancel
+ * transitions (FR-07, FR-09), and soft delete (FR-11). Every lookup is scoped to the calling
+ * customer and skips deleted subscriptions, and every write is recorded to {@code audit_logs} via
+ * {@link AuditLogService}.
  *
  * <p>Resuming recalculates {@code next_payment_date} only if it is already before today, stepping
  * it forward one billing interval at a time so the original billing day is kept (FR-08; see {@code
@@ -116,7 +117,7 @@ public class SubscriptionService {
   public SubscriptionResponse pause(UUID customerId, UUID subscriptionId, String ipAddress) {
     var subscription =
         subscriptionRepo
-            .findByIdAndCustomerId(subscriptionId, customerId)
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
             .orElseThrow(
                 () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
 
@@ -145,7 +146,7 @@ public class SubscriptionService {
   public SubscriptionResponse cancel(UUID customerId, UUID subscriptionId, String ipAddress) {
     var subscription =
         subscriptionRepo
-            .findByIdAndCustomerId(subscriptionId, customerId)
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
             .orElseThrow(
                 () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
 
@@ -175,7 +176,7 @@ public class SubscriptionService {
   public SubscriptionResponse resume(UUID customerId, UUID subscriptionId, String ipAddress) {
     var subscription =
         subscriptionRepo
-            .findByIdAndCustomerId(subscriptionId, customerId)
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
             .orElseThrow(
                 () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
 
@@ -207,7 +208,7 @@ public class SubscriptionService {
       UUID customerId, UUID subscriptionId, SubscriptionUpdateRequest request, String ipAddress) {
     var subscription =
         subscriptionRepo
-            .findByIdAndCustomerId(subscriptionId, customerId)
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
             .orElseThrow(
                 () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
 
@@ -240,11 +241,51 @@ public class SubscriptionService {
     return toResponse(updated, resolveProviderName(subscription.getProviderId()));
   }
 
+  /**
+   * Soft-deletes a cancelled subscription by setting {@code deleted_at}, and audits {@code
+   * SUBSCRIPTION_DELETED} (FR-11).
+   *
+   * <p>Deleting only hides the subscription from the customer: the row, its {@code CANCELLED}
+   * status and its payment history are kept. Afterwards every operation in this class treats it as
+   * not found, including a second delete.
+   *
+   * @param customerId the authenticated customer's ID, derived from the JWT — never client-supplied
+   * @param subscriptionId the subscription to delete
+   * @param ipAddress the caller's IP address, recorded on the audit row
+   * @throws EntityNotFoundException if the subscription doesn't exist, belongs to another customer,
+   *     or is already deleted
+   * @throws InvalidStateTransitionException if the subscription is not cancelled
+   */
+  @Transactional
+  public void delete(UUID customerId, UUID subscriptionId, String ipAddress) {
+    var subscription =
+        subscriptionRepo
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
+            .orElseThrow(
+                () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
+
+    subscription.delete(Instant.now());
+
+    // Flush before auditing: the audit row commits in its own transaction, so if @Version rejects
+    // this write (409 CONCURRENT_MODIFICATION), it must fail before a false audit entry is saved.
+    CustomerSubscription deleted = subscriptionRepo.saveAndFlush(subscription);
+
+    logger.info("Subscription {} deleted for customer {}", deleted.getId(), customerId);
+
+    auditLogService.recordEvent(
+        ActorType.CUSTOMER,
+        customerId,
+        AuditAction.SUBSCRIPTION_DELETED,
+        "subscription",
+        deleted.getId(),
+        ipAddress);
+  }
+
   @Transactional(readOnly = true)
   public SubscriptionResponse getOne(UUID customerId, UUID subscriptionId) {
     CustomerSubscription subscription =
         subscriptionRepo
-            .findByIdAndCustomerId(subscriptionId, customerId)
+            .findByIdAndCustomerIdAndDeletedAtIsNull(subscriptionId, customerId)
             .orElseThrow(
                 () -> new EntityNotFoundException("Subscription not found: " + subscriptionId));
 
@@ -253,7 +294,7 @@ public class SubscriptionService {
 
   @Transactional(readOnly = true)
   public List<SubscriptionResponse> getAll(UUID customerId) {
-    return subscriptionRepo.findByCustomerId(customerId).stream()
+    return subscriptionRepo.findByCustomerIdAndDeletedAtIsNull(customerId).stream()
         .map(s -> toResponse(s, resolveProviderName(s.getProviderId())))
         .toList();
   }

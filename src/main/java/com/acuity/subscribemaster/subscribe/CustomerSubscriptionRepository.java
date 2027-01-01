@@ -12,7 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface CustomerSubscriptionRepository extends JpaRepository<CustomerSubscription, UUID> {
 
-  Optional<CustomerSubscription> findByIdAndCustomerId(UUID id, UUID customerId);
+  Optional<CustomerSubscription> findByIdAndCustomerIdAndDeletedAtIsNull(UUID id, UUID customerId);
 
-  List<CustomerSubscription> findByCustomerId(UUID customerId);
+  List<CustomerSubscription> findByCustomerIdAndDeletedAtIsNull(UUID customerId);
 }

@@ -30,9 +30,11 @@ import org.hibernate.type.SqlTypes;
  * {@code PAUSED} can resume, and {@code CANCELLED} is terminal; anything else throws {@link
  * InvalidStateTransitionException}.
  *
- * <p>{@code @Version} provides optimistic locking (NFR-04, ARCHITECTURE.md &sect;5.1). {@code
- * deleted_at} is the soft-delete marker (FR-11, ARCHITECTURE.md &sect;3.1); nothing here sets it
- * yet.
+ * <p>{@code deleted_at} is the soft-delete marker (FR-11, ARCHITECTURE.md &sect;3.1), set only by
+ * {@link #delete(Instant)}. It is separate from the status: a deleted subscription is still {@code
+ * CANCELLED}, just hidden from the customer.
+ *
+ * <p>{@code @Version} provides optimistic locking (NFR-04, ARCHITECTURE.md &sect;5.1).
  */
 @Entity
 @Table(name = "customer_subscriptions")
@@ -196,6 +198,24 @@ public class CustomerSubscription {
     this.cancelledAt = cancelledAt;
     this.nextPaymentDate = null;
     this.cancellationReason = reason;
+  }
+
+  /**
+   * Soft-deletes the subscription by setting deletedAt. Status stays CANCELLED: deleting hides the
+   * row from the customer and is not another billing state. Requiring cancellation first means a
+   * hidden subscription can never still be billing.
+   *
+   * <p>Doesn't check whether the subscription is already deleted; the service's lookup skips
+   * deleted rows, so a second delete never gets this far.
+   *
+   * @throws InvalidStateTransitionException if state is not equal to cancelled
+   */
+  public void delete(Instant deletedAt) {
+    if (status != SubscriptionStatus.CANCELLED) {
+      throw new InvalidStateTransitionException(
+          "Only a cancelled subscription can be deleted; cancel it first");
+    }
+    this.deletedAt = deletedAt;
   }
 
   /**
